@@ -1,1 +1,2142 @@
-index.html
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Odisseia Imperial - Tela Grande</title>
+  <style>
+    :root {
+      --bg: #0f0b09;
+      --panel: #241b15;
+      --panel-2: #30241c;
+      --border: #785d44;
+      --gold: #f5c84c;
+      --text: #faf5eb;
+      --muted: #c4b29f;
+    }
+
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      background: var(--bg);
+      color: var(--text);
+      font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+      overscroll-behavior: none;
+      overflow: hidden;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: linear-gradient(180deg, #1b2f45 0%, #3d2817 100%);
+    }
+
+    canvas#gameCanvas {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+      touch-action: none;
+    }
+
+    /* Ferramentas no canto superior direito (não atrapalham o combate!) */
+    .top-tools {
+      position: fixed;
+      top: 10px;
+      right: 10px;
+      z-index: 30;
+      display: flex;
+      gap: 6px;
+    }
+
+    .tool-btn {
+      background: rgba(20, 14, 11, 0.78);
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 6px 11px;
+      font-size: 12px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+
+    /* BOTÕES DE COMBATE FLUTUANTES NA TELA GRANDE */
+    .combat-hud {
+      position: fixed;
+      bottom: 14px;
+      right: 14px;
+      z-index: 25;
+      display: none;
+      grid-template-columns: repeat(2, minmax(96px, 128px));
+      gap: 8px;
+    }
+
+    .combat-hud.active { display: grid; }
+
+    .ctrl-btn {
+      touch-action: none;
+      padding: 13px 8px;
+      font-size: 14px;
+      font-weight: bold;
+      border-radius: 12px;
+      color: #fff;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 2px;
+      backdrop-filter: blur(4px);
+      box-shadow: 0 4px 14px rgba(0,0,0,0.55);
+      cursor: pointer;
+      transition: transform 0.08s;
+    }
+
+    .ctrl-btn:active { transform: scale(0.93); }
+    .ctrl-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+    .ctrl-btn small { font-size: 10px; color: #e0d4c3; font-weight: normal; }
+
+    .ctrl-def { border: 2px solid #57a0e0; background: rgba(21, 43, 66, 0.84); }
+    .ctrl-atk { border: 2px solid #e04646; background: rgba(74, 21, 21, 0.86); }
+    .ctrl-heavy { border: 2px solid #e07638; background: rgba(66, 34, 16, 0.84); }
+    .ctrl-fury { border: 2px solid #f5c84c; background: rgba(66, 48, 12, 0.86); }
+    .ctrl-fury.ready { box-shadow: 0 0 18px rgba(245, 200, 76, 0.95); animation: pulse 0.9s infinite; }
+
+    .gesture-badge {
+      position: fixed;
+      bottom: 14px;
+      left: 14px;
+      z-index: 20;
+      background: rgba(15, 10, 7, 0.65);
+      border: 1px solid rgba(120, 93, 68, 0.6);
+      padding: 6px 11px;
+      border-radius: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      pointer-events: none;
+      display: none;
+    }
+    .gesture-badge.active { display: block; }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.05); }
+    }
+
+    /* OVERLAYS (Menu, Armaria, Game Over) */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      background: rgba(16, 11, 8, 0.88);
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 14px;
+      z-index: 40;
+      overflow-y: auto;
+    }
+
+    .overlay.active { display: flex; }
+
+    .title-logo {
+      font-family: Georgia, serif;
+      font-size: clamp(28px, 6vw, 50px);
+      letter-spacing: 3px;
+      color: #ffe082;
+      text-shadow: 0 3px 18px rgba(180, 40, 20, 0.9);
+      margin: 0 0 6px 0;
+      text-align: center;
+    }
+
+    .subtitle {
+      color: var(--muted);
+      font-size: 13.5px;
+      margin-bottom: 16px;
+      text-align: center;
+    }
+
+    .stats-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: center;
+      margin-bottom: 16px;
+      font-size: 13px;
+    }
+
+    .pill {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 20px;
+    }
+
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+
+    button.ui-btn {
+      background: #33251c;
+      color: var(--text);
+      border: 1px solid var(--gold);
+      padding: 10px 18px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: bold;
+    }
+    button.ui-btn:hover:not(:disabled) { background: #473427; }
+    button.ui-btn:disabled { opacity: 0.45; cursor: not-allowed; border-color: var(--border); }
+
+    .btn-play {
+      background: #a32121 !important;
+      border-color: #ffd56b !important;
+      font-size: 16px !important;
+      padding: 12px 30px !important;
+    }
+
+    /* Armaria */
+    .shop-box {
+      width: 100%;
+      max-width: 820px;
+      max-height: 92dvh;
+      background: var(--panel);
+      border: 2px solid var(--gold);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+    }
+
+    .shop-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 6px;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .shop-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+    .tab-btn { padding: 7px 11px; font-size: 12.5px; }
+    .tab-btn.active { background: var(--gold) !important; color: #1a110b !important; }
+
+    .shop-body {
+      display: grid;
+      grid-template-columns: 210px 1fr;
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 650px) {
+      .shop-body { grid-template-columns: 1fr; }
+    }
+
+    .preview-card {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      font-size: 12px;
+    }
+
+    canvas#previewCanvas {
+      border-radius: 4px;
+      border: 1px solid var(--border);
+      background: #6ab0e8;
+      width: 100%;
+      height: auto;
+    }
+
+    .preview-stats {
+      width: 100%;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    .preview-stats strong { color: var(--text); }
+
+    .shop-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      overflow-y: auto;
+      max-height: 260px;
+      padding-right: 4px;
+    }
+
+    .shop-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      padding: 8px 10px;
+      border-radius: 5px;
+      font-size: 12.5px;
+      gap: 8px;
+    }
+  </style>
+</head>
+<body>
+
+<div class="stage" id="gameRoot">
+  <canvas id="gameCanvas" width="880" height="450"></canvas>
+
+  <div class="top-tools">
+    <button class="tool-btn" id="fsBtn" onclick="toggleFullscreen()">⛶ Tela Cheia</button>
+    <button class="tool-btn" id="soundBtn" onclick="toggleSound()">🔊 Som: ON</button>
+  </div>
+
+  <div class="gesture-badge" id="gestureBadge">
+    👆 Deslize p/ CIMA: Pular | 👇 p/ BAIXO: Deslizar
+  </div>
+
+  <!-- CONTROLES DE COMBATE FLUTUANTES NA TELA GRANDE -->
+  <div class="combat-hud" id="combatHud">
+    <button class="ctrl-btn ctrl-def" id="btnShield">
+      🛡️ Defender <small>[Segurar / Aparar]</small>
+    </button>
+    <button class="ctrl-btn ctrl-atk" id="btnAttack">
+      ⚔️ Atacar <small>[Combo 3x]</small>
+    </button>
+    <button class="ctrl-btn ctrl-heavy" id="btnHeavy">
+      💥 Golpe Forte <small>[Quebra Guarda]</small>
+    </button>
+    <button class="ctrl-btn ctrl-fury" id="btnFury" disabled>
+      ⚡ Ira Olímpica <small>[3 Cortes]</small>
+    </button>
+  </div>
+
+  <!-- MENU -->
+  <div id="menuOverlay" class="overlay active">
+    <h1 class="title-logo">ODISSEIA IMPERIAL</h1>
+    <div class="subtitle">Deslize na tela para pular e abaixar • Use os botões da direita para lutar</div>
+
+    <div class="stats-row">
+      <div class="pill">🪙 Denários: <strong id="m-gold" style="color:var(--gold)">0</strong></div>
+      <div class="pill">📏 Recorde: <strong id="m-best">0</strong> m</div>
+      <div class="pill">⚔️ <strong id="m-weapon"></strong></div>
+      <div class="pill">🛡️ <strong id="m-armor"></strong></div>
+      <div class="pill">🔰 <strong id="m-shield"></strong></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="ui-btn btn-play" onclick="startGame()">🏛️ ENTRAR NA ARENA</button>
+      <button class="ui-btn" onclick="openShop()">🔨 Armaria Imperial</button>
+      <button class="ui-btn" onclick="toggleFullscreen()">⛶ Modo Tela Cheia</button>
+    </div>
+  </div>
+
+  <!-- LOJA -->
+  <div id="shopOverlay" class="overlay">
+    <div class="shop-box">
+      <div class="shop-header">
+        <div>
+          <strong style="color:var(--gold); font-size:16px;">🔨 Armaria do Coliseu</strong>
+          <span style="margin-left:10px; font-size:13px;">🪙 Denários: <strong id="s-gold" style="color:var(--gold)">0</strong></span>
+        </div>
+        <div class="shop-tabs">
+          <button class="ui-btn tab-btn active" id="tab-weapons" onclick="switchShopTab('weapons')">⚔️ Armas</button>
+          <button class="ui-btn tab-btn" id="tab-armors" onclick="switchShopTab('armors')">🛡️ Armaduras</button>
+          <button class="ui-btn tab-btn" id="tab-shields" onclick="switchShopTab('shields')">🔰 Escudos</button>
+          <button class="ui-btn tab-btn" id="tab-upgrade" onclick="switchShopTab('upgrade')">🔥 Forjar</button>
+        </div>
+        <button class="ui-btn" onclick="closeShop()" style="padding:6px 12px;">Voltar</button>
+      </div>
+
+      <div class="shop-body">
+        <div class="preview-card">
+          <strong style="color:var(--gold);">Seu Gladiador</strong>
+          <canvas id="previewCanvas" width="205" height="165"></canvas>
+          <div class="preview-stats" id="previewStats"></div>
+        </div>
+        <div id="shopContent" class="shop-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- GAME OVER -->
+  <div id="gameOverOverlay" class="overlay">
+    <h1 class="title-logo" style="color:#ff5959;">CAIU NA ARENA</h1>
+    <div class="subtitle" id="go-reason">O público aguarda sua vingança...</div>
+
+    <div class="stats-row">
+      <div class="pill">📏 Distância: <strong id="go-dist">0</strong> m</div>
+      <div class="pill">💀 Inimigos: <strong id="go-kills">0</strong></div>
+      <div class="pill">🪙 Denários ganhos: +<strong id="go-gold" style="color:var(--gold)">0</strong></div>
+    </div>
+
+    <div class="btn-row">
+      <button class="ui-btn btn-play" onclick="startGame()">🔄 Lutar Novamente</button>
+      <button class="ui-btn" onclick="openShop()">🔨 Armaria (Melhorar)</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ================= TELA CHEIA & ÁUDIO =================
+function toggleFullscreen() {
+  const root = document.documentElement;
+  if (!document.fullscreenElement) {
+    if (root.requestFullscreen) {
+      root.requestFullscreen().then(() => {
+        if (screen.orientation && screen.orientation.lock) {
+          screen.orientation.lock('landscape').catch(() => {});
+        }
+      }).catch(() => {});
+    }
+  } else {
+    if (document.exitFullscreen) document.exitFullscreen().catch(() => {});
+  }
+}
+
+let audioCtx = null;
+let soundOn = true;
+
+function toggleSound() {
+  soundOn = !soundOn;
+  document.getElementById('soundBtn').textContent = soundOn ? '🔊 Som: ON' : '🔇 Som: OFF';
+}
+
+function playSound(type) {
+  if (!soundOn) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+
+    if (type === 'slash') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(440, now); osc.frequency.exponentialRampToValueAtTime(95, now + 0.11);
+      gain.gain.setValueAtTime(0.14, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.start(now); osc.stop(now + 0.13);
+    } else if (type === 'heavy') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(220, now); osc.frequency.exponentialRampToValueAtTime(55, now + 0.22);
+      gain.gain.setValueAtTime(0.18, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.23);
+      osc.start(now); osc.stop(now + 0.24);
+    } else if (type === 'hit') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(150, now); osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      gain.gain.setValueAtTime(0.2, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.16);
+    } else if (type === 'parry') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(950, now); osc.frequency.exponentialRampToValueAtTime(1600, now + 0.18);
+      gain.gain.setValueAtTime(0.22, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now); osc.stop(now + 0.23);
+    } else if (type === 'block') {
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(230, now); osc.frequency.exponentialRampToValueAtTime(110, now + 0.08);
+      gain.gain.setValueAtTime(0.12, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.09);
+      osc.start(now); osc.stop(now + 0.1);
+    } else if (type === 'hurt') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(120, now); osc.frequency.linearRampToValueAtTime(48, now + 0.22);
+      gain.gain.setValueAtTime(0.24, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.start(now); osc.stop(now + 0.25);
+    } else if (type === 'coin') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(840, now); osc.frequency.setValueAtTime(1220, now + 0.05);
+      gain.gain.setValueAtTime(0.11, now); gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now); osc.stop(now + 0.17);
+    }
+  } catch (e) {}
+}
+
+// ================= ARSENAL =================
+const WEAPONS = [
+  { id: 'rudis', name: 'Gládio de Madeira', dmg: 18, reach: 118, price: 0, bladeLen: 42, style: 'rudis', trail: '#fff3d1', desc: 'Espada de treino dos gladiadores novatos' },
+  { id: 'gladius', name: 'Gládio de Bronze', dmg: 26, reach: 128, price: 80, bladeLen: 48, style: 'gladius', trail: '#ffd966', desc: 'Lâmina larga romana brilhante de bronze' },
+  { id: 'dory', name: 'Lança de Hoplita', dmg: 35, reach: 152, price: 170, bladeLen: 64, style: 'spear', trail: '#ffffff', desc: 'Haste longa espartana com fita vermelha' },
+  { id: 'trident', name: 'Tridente de Retiário', dmg: 44, reach: 154, price: 270, bladeLen: 64, style: 'trident', trail: '#80e5ff', desc: 'Tridente de 3 pontas temido no Coliseu' },
+  { id: 'falcata', name: 'Falcata Espartana', dmg: 54, reach: 140, price: 410, bladeLen: 52, style: 'falcata', trail: '#e6f2ff', desc: 'Lâmina curva pesada de aço polido' },
+  { id: 'labrys', name: 'Lábris de Minos', dmg: 66, reach: 144, price: 580, bladeLen: 54, style: 'labrys', trail: '#ffb366', desc: 'Machado duplo gigante de bronze e ouro' },
+  { id: 'apollo', name: 'Lâmina Solar de Apolo', dmg: 80, reach: 152, price: 820, bladeLen: 60, style: 'apollo', trail: '#ff851b', desc: 'Espada flamejante com guarda solar' },
+  { id: 'zeus', name: 'Lança do Olimpo', dmg: 98, reach: 165, price: 1150, bladeLen: 68, style: 'zeus', trail: '#5ceeff', desc: 'Lança divina com raios de Zeus na ponta' }
+];
+
+const ARMORS = [
+  { id: 'slave', name: 'Túnica de Escravo', hp: 115, def: 1, price: 0, bulk: 0, colors: ['#e3d6c3', '#ab9a80'], trim: '#785a3a', cape: null, helm: 'none', desc: 'Sem placas — tronco e braços livres' },
+  { id: 'retiarius', name: 'Ombreira de Retiário', hp: 150, def: 4, price: 75, bulk: 1, colors: ['#d19e66', '#8a5d32'], trim: '#f2c252', cape: null, helm: 'band', desc: 'Cinturão de couro e grande ombreira de bronze' },
+  { id: 'roman_leather', name: 'Couraça Romana', hp: 190, def: 7, price: 170, bulk: 2, colors: ['#9e2c22', '#521510'], trim: '#f0c24b', cape: '#8f1d1d', helm: 'galea_light', desc: 'Peitoral carmesim, capa e elmo romano' },
+  { id: 'lorica', name: 'Loriga de Centurião', hp: 235, def: 11, price: 290, bulk: 3, colors: ['#cdd9e0', '#697882'], trim: '#f5c84c', cape: '#a81c1c', helm: 'centurion', desc: 'Placas de aço segmentadas e crista vermelha' },
+  { id: 'spartan', name: 'Bronze Espartano', hp: 295, def: 16, price: 460, bulk: 4, colors: ['#e6b145', '#8a6016'], trim: '#fff0a6', cape: '#b81d1d', helm: 'corinthian', desc: 'Peitoral musculado de bronze e elmo coríntio' },
+  { id: 'imperial', name: 'Armadura Dourada Imperial', hp: 365, def: 22, price: 700, bulk: 5, colors: ['#ffe073', '#a67b1c'], trim: '#ffffff', cape: '#7a1968', helm: 'imperial', desc: 'Ouro puro com manto púrpura do Imperador' },
+  { id: 'demigod', name: 'Armadura Divina do Olimpo', hp: 460, def: 30, price: 1050, bulk: 6, colors: ['#f2f8fc', '#7d97ab'], trim: '#ffd65c', cape: '#d12424', helm: 'olympus', desc: 'Placas celestiais com asas e brilho divino' }
+];
+
+const SHIELDS = [
+  { id: 'leather_buckler', name: 'Broquel de Couro', blockPct: 0.72, parryBonus: 0, thorns: 0, price: 0, style: 'buckler', desc: 'Escudo pequeno de treino (72% bloqueio)' },
+  { id: 'parma', name: 'Parma de Bronze', blockPct: 0.80, parryBonus: 0.05, thorns: 0, price: 90, style: 'parma', desc: 'Escudo redondo polido (80% bloqueio)' },
+  { id: 'aspis', name: 'Áspis Espartano (Λ)', blockPct: 0.86, parryBonus: 0.09, thorns: 10, price: 210, style: 'aspis', desc: 'Grande escudo de bronze (+10 ao aparar)' },
+  { id: 'scutum', name: 'Scutum Imperial Romano', blockPct: 0.92, parryBonus: 0.12, thorns: 20, price: 420, style: 'scutum', desc: 'Muralha vermelha e dourada (+20 ao aparar)' },
+  { id: 'athena', name: 'Égide Divina de Atena', blockPct: 0.96, parryBonus: 0.16, thorns: 38, price: 750, style: 'athena', desc: 'Escudo olímpico radiante (+38 ao aparar!)' }
+];
+
+const defaultSave = {
+  gold: 100, bestDist: 0,
+  weaponId: 'rudis', weaponLvl: 0,
+  armorId: 'slave', armorLvl: 0,
+  shieldId: 'leather_buckler', shieldLvl: 0,
+  ownedWeapons: ['rudis'], ownedArmors: ['slave'], ownedShields: ['leather_buckler']
+};
+
+let save = { ...defaultSave };
+try {
+  const raw = localStorage.getItem('odisseia_imperial_v5_save');
+  if (raw) {
+    const parsed = JSON.parse(raw);
+    save = { ...defaultSave, ...parsed };
+    if (!WEAPONS.some(w => w.id === save.weaponId)) save.weaponId = 'rudis';
+    if (!ARMORS.some(a => a.id === save.armorId)) save.armorId = 'slave';
+    if (!SHIELDS.some(s => s.id === save.shieldId)) save.shieldId = 'leather_buckler';
+  }
+} catch (e) {}
+
+function persist() {
+  try { localStorage.setItem('odisseia_imperial_v5_save', JSON.stringify(save)); } catch (e) {}
+}
+
+function getWeapon() {
+  const w = WEAPONS.find(x => x.id === save.weaponId) || WEAPONS[0];
+  return { ...w, totalDmg: w.dmg + save.weaponLvl * 8 };
+}
+function getArmor() {
+  const a = ARMORS.find(x => x.id === save.armorId) || ARMORS[0];
+  return { ...a, totalHp: a.hp + save.armorLvl * 28, totalDef: a.def + save.armorLvl * 2 };
+}
+function getShield() {
+  const s = SHIELDS.find(x => x.id === save.shieldId) || SHIELDS[0];
+  return {
+    ...s,
+    totalBlock: Math.min(0.98, s.blockPct + save.shieldLvl * 0.01),
+    totalParry: 0.38 + s.parryBonus + save.shieldLvl * 0.02,
+    totalThorns: s.thorns + save.shieldLvl * 5
+  };
+}
+
+// ================= LOJA =================
+let shopTab = 'weapons';
+const previewCanvas = document.getElementById('previewCanvas');
+const pCtx = previewCanvas.getContext('2d');
+
+function updateMenuStats() {
+  const w = getWeapon(); const a = getArmor(); const s = getShield();
+  document.getElementById('m-gold').textContent = save.gold;
+  document.getElementById('m-best').textContent = Math.floor(save.bestDist);
+  document.getElementById('m-weapon').textContent = `${w.name}${save.weaponLvl > 0 ? ' +' + save.weaponLvl : ''}`;
+  document.getElementById('m-armor').textContent = `${a.name}${save.armorLvl > 0 ? ' +' + save.armorLvl : ''}`;
+  document.getElementById('m-shield').textContent = `${s.name}${save.shieldLvl > 0 ? ' +' + save.shieldLvl : ''}`;
+}
+
+function openShop() {
+  document.getElementById('menuOverlay').classList.remove('active');
+  document.getElementById('gameOverOverlay').classList.remove('active');
+  document.getElementById('shopOverlay').classList.add('active');
+  renderShop();
+}
+
+function closeShop() {
+  document.getElementById('shopOverlay').classList.remove('active');
+  document.getElementById('menuOverlay').classList.add('active');
+  updateMenuStats();
+}
+
+function switchShopTab(tab) {
+  shopTab = tab;
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + tab).classList.add('active');
+  renderShop();
+}
+
+function renderShop() {
+  document.getElementById('s-gold').textContent = save.gold;
+  const box = document.getElementById('shopContent');
+  box.innerHTML = '';
+
+  const wCur = getWeapon(); const aCur = getArmor(); const sCur = getShield();
+  document.getElementById('previewStats').innerHTML = `
+    <div>⚔️ Dano: <strong>${wCur.totalDmg}</strong></div>
+    <div>❤️ Vida: <strong>${aCur.totalHp}</strong></div>
+    <div>🛡️ Defesa: <strong>${aCur.totalDef}</strong></div>
+    <div>🔰 Bloqueio: <strong>${Math.round(sCur.totalBlock * 100)}%</strong></div>
+  `;
+
+  if (shopTab === 'weapons') {
+    WEAPONS.forEach(w => {
+      const owned = save.ownedWeapons.includes(w.id);
+      const equipped = save.weaponId === w.id;
+      box.innerHTML += `
+        <div class="shop-item">
+          <div><strong>${w.name}</strong> <small style="color:var(--gold)">(Dano ${w.dmg} | Alc ${w.reach})</small><br><small style="color:var(--muted)">${w.desc}</small></div>
+          ${equipped ? `<button class="ui-btn" disabled>Equipada</button>` : owned
+            ? `<button class="ui-btn" onclick="equipWeapon('${w.id}')">Equipar</button>`
+            : `<button class="ui-btn" onclick="buyWeapon('${w.id}')" ${save.gold < w.price ? 'disabled' : ''}>Comprar (${w.price} 🪙)</button>`}
+        </div>`;
+    });
+  } else if (shopTab === 'armors') {
+    ARMORS.forEach(a => {
+      const owned = save.ownedArmors.includes(a.id);
+      const equipped = save.armorId === a.id;
+      box.innerHTML += `
+        <div class="shop-item">
+          <div><strong>${a.name}</strong> <small style="color:var(--gold)">(Vida ${a.hp} | Def ${a.def})</small><br><small style="color:var(--muted)">${a.desc}</small></div>
+          ${equipped ? `<button class="ui-btn" disabled>Equipada</button>` : owned
+            ? `<button class="ui-btn" onclick="equipArmor('${a.id}')">Equipar</button>`
+            : `<button class="ui-btn" onclick="buyArmor('${a.id}')" ${save.gold < a.price ? 'disabled' : ''}>Comprar (${a.price} 🪙)</button>`}
+        </div>`;
+    });
+  } else if (shopTab === 'shields') {
+    SHIELDS.forEach(s => {
+      const owned = save.ownedShields.includes(s.id);
+      const equipped = save.shieldId === s.id;
+      box.innerHTML += `
+        <div class="shop-item">
+          <div><strong>${s.name}</strong><br><small style="color:var(--muted)">${s.desc}</small></div>
+          ${equipped ? `<button class="ui-btn" disabled>Equipado</button>` : owned
+            ? `<button class="ui-btn" onclick="equipShield('${s.id}')">Equipar</button>`
+            : `<button class="ui-btn" onclick="buyShield('${s.id}')" ${save.gold < s.price ? 'disabled' : ''}>Comprar (${s.price} 🪙)</button>`}
+        </div>`;
+    });
+  } else {
+    const wCost = 55 + save.weaponLvl * 55;
+    const aCost = 50 + save.armorLvl * 50;
+    const sCost = 45 + save.shieldLvl * 45;
+    box.innerHTML = `
+      <div class="shop-item">
+        <div><strong>🔥 Forjar ${wCur.name} (+${save.weaponLvl})</strong><br><small style="color:var(--muted)">Dano: ${wCur.totalDmg} → ${wCur.totalDmg + 8}</small></div>
+        <button class="ui-btn" onclick="upgradeWeapon(${wCost})" ${save.weaponLvl >= 5 || save.gold < wCost ? 'disabled' : ''}>${save.weaponLvl >= 5 ? 'Máximo (+5)' : `Forjar (${wCost} 🪙)`}</button>
+      </div>
+      <div class="shop-item">
+        <div><strong>🛡️ Reforçar ${aCur.name} (+${save.armorLvl})</strong><br><small style="color:var(--muted)">Vida: ${aCur.totalHp} (+28) | Def: ${aCur.totalDef} (+2)</small></div>
+        <button class="ui-btn" onclick="upgradeArmor(${aCost})" ${save.armorLvl >= 5 || save.gold < aCost ? 'disabled' : ''}>${save.armorLvl >= 5 ? 'Máximo (+5)' : `Reforçar (${aCost} 🪙)`}</button>
+      </div>
+      <div class="shop-item">
+        <div><strong>🔰 Consagrar ${sCur.name} (+${save.shieldLvl})</strong><br><small style="color:var(--muted)">Bloqueio: ${Math.round(sCur.totalBlock * 100)}% | Contra-dano: ${sCur.totalThorns} (+5)</small></div>
+        <button class="ui-btn" onclick="upgradeShield(${sCost})" ${save.shieldLvl >= 5 || save.gold < sCost ? 'disabled' : ''}>${save.shieldLvl >= 5 ? 'Máximo (+5)' : `Consagrar (${sCost} 🪙)`}</button>
+      </div>`;
+  }
+}
+
+function buyWeapon(id) {
+  const w = WEAPONS.find(x => x.id === id); if (save.gold < w.price) return;
+  save.gold -= w.price; save.ownedWeapons.push(id); save.weaponId = id; save.weaponLvl = 0;
+  playSound('coin'); persist(); renderShop();
+}
+function equipWeapon(id) { save.weaponId = id; save.weaponLvl = 0; persist(); renderShop(); }
+function buyArmor(id) {
+  const a = ARMORS.find(x => x.id === id); if (save.gold < a.price) return;
+  save.gold -= a.price; save.ownedArmors.push(id); save.armorId = id; save.armorLvl = 0;
+  playSound('coin'); persist(); renderShop();
+}
+function equipArmor(id) { save.armorId = id; save.armorLvl = 0; persist(); renderShop(); }
+function buyShield(id) {
+  const s = SHIELDS.find(x => x.id === id); if (save.gold < s.price) return;
+  save.gold -= s.price; save.ownedShields.push(id); save.shieldId = id; save.shieldLvl = 0;
+  playSound('coin'); persist(); renderShop();
+}
+function equipShield(id) { save.shieldId = id; save.shieldLvl = 0; persist(); renderShop(); }
+function upgradeWeapon(cost) { if (save.gold >= cost && save.weaponLvl < 5) { save.gold -= cost; save.weaponLvl++; playSound('parry'); persist(); renderShop(); } }
+function upgradeArmor(cost) { if (save.gold >= cost && save.armorLvl < 5) { save.gold -= cost; save.armorLvl++; playSound('parry'); persist(); renderShop(); } }
+function upgradeShield(cost) { if (save.gold >= cost && save.shieldLvl < 5) { save.gold -= cost; save.shieldLvl++; playSound('parry'); persist(); renderShop(); } }
+
+// ================= MOTOR 2.5D =================
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const GROUND_Y = 374;
+
+let gameState = 'menu';
+let run = null;
+let globalTime = 0;
+let shieldHeld = false;
+let slideHeld = false;
+
+const clouds = Array.from({ length: 6 }, (_, i) => ({
+  x: i * 190 + 30, y: 45 + (i % 3) * 32, w: 95 + (i % 2) * 45, s: 12 + (i % 3) * 5
+}));
+const dustMotes = Array.from({ length: 30 }, () => ({
+  x: Math.random() * 880, y: 120 + Math.random() * 250,
+  r: 1.5 + Math.random() * 2, phase: Math.random() * Math.PI * 2, s: 14 + Math.random() * 16
+}));
+const bgArches = Array.from({ length: 7 }, (_, i) => ({
+  x: i * 185, w: 145, h: 190 + (i % 2) * 28, idx: i
+}));
+const bgPillars = Array.from({ length: 9 }, (_, i) => ({
+  x: i * 140 + 30, w: 30, h: 265 + (i % 3) * 28, broken: i % 3 === 1, seed: i
+}));
+const sandRipples = Array.from({ length: 24 }, (_, i) => ({
+  x: i * 42, y: GROUND_Y + 14 + (i % 4) * 13, w: 28 + (i % 3) * 12
+}));
+const fgColumns = Array.from({ length: 5 }, (_, i) => ({ x: i * 330 + 140 }));
+
+function startGame() {
+  document.getElementById('menuOverlay').classList.remove('active');
+  document.getElementById('shopOverlay').classList.remove('active');
+  document.getElementById('gameOverOverlay').classList.remove('active');
+  document.getElementById('combatHud').classList.add('active');
+  document.getElementById('gestureBadge').classList.add('active');
+
+  const w = getWeapon(); const a = getArmor(); const s = getShield();
+  shieldHeld = false; slideHeld = false;
+  gesturePointerId = null; shieldPointerId = null;
+
+  run = {
+    dist: 0, speed: 255, nextBossDist: 175, kills: 0, goldEarned: 0,
+    weapon: w, armor: a, shield: s,
+    inDuel: false, camZoom: 1, hitStop: 0, shake: 0, hurtFlashScreen: 0,
+    player: {
+      x: 225, y: GROUND_Y, vy: 0, wasInAir: false,
+      hp: a.totalHp, maxHp: a.totalHp, fury: 0,
+      jumpsLeft: 2, slideTimer: 0, slideDustTimer: 0,
+      attackTimer: 0, attackDuration: 0.24, attackCooldown: 0, heavyCooldown: 0,
+      attackKind: 'combo1', comboIndex: 0, comboResetTimer: 0,
+      lungeX: 0, hurtRecoil: 0, hurtTimer: 0,
+      attackHitSet: new Set(),
+      furyQueue: 0, furyBurstTimer: 0,
+      shieldHeldTime: 0, parryWindow: 0, invulnTimer: 0, animTime: 0
+    },
+    enemies: [], props: [], coins: [], rings: [], particles: [], slashes: [], floatingTexts: [],
+    spawnTimer: 0.7, boss: null, bossCount: 0
+  };
+
+  gameState = 'playing';
+  updateActionButtons();
+}
+
+// ================= AÇÕES & GESTOS MULTI-TOUCH =================
+function doJump() {
+  if (gameState !== 'playing') return;
+  const p = run.player;
+  if (p.jumpsLeft > 0) {
+    const isDouble = p.jumpsLeft === 1;
+    p.vy = isDouble ? -510 : -580;
+    p.jumpsLeft--;
+    p.slideTimer = 0; slideHeld = false;
+    p.attackCooldown = Math.min(p.attackCooldown, 0.05);
+
+    if (isDouble) {
+      run.rings.push({ x: p.x, y: p.y + 4, r: 10, maxR: 46, life: 0.28, maxLife: 0.28, color: '#fff3a6' });
+      spawnParticles(p.x, p.y, 10, '#fff3a6', 165, true);
+    } else {
+      run.rings.push({ x: p.x, y: p.y, r: 8, maxR: 34, life: 0.22, maxLife: 0.22, color: '#e6c385' });
+      spawnParticles(p.x, p.y, 9, '#e6c385', 150);
+    }
+    playSound('slash');
+  }
+}
+
+function setSlide(down) {
+  if (gameState !== 'playing') { slideHeld = false; return; }
+  const p = run.player;
+  if (down) {
+    slideHeld = true;
+    if (p.y >= GROUND_Y - 4) p.slideTimer = Math.max(p.slideTimer, 0.56);
+    else { p.vy = Math.max(p.vy, 600); p.slideTimer = 0.48; }
+  } else {
+    slideHeld = false;
+  }
+}
+
+function triggerSlashEffect(kind, x, y, reach) {
+  run.slashes.push({
+    kind, x, y, reach, color: run.weapon.trail,
+    life: kind === 'fury' || kind === 'heavy' ? 0.26 : 0.19,
+    maxLife: kind === 'fury' || kind === 'heavy' ? 0.26 : 0.19
+  });
+}
+
+function doAttack() {
+  if (gameState !== 'playing') return;
+  const p = run.player;
+  if (p.attackCooldown > 0 || p.hurtTimer > 0.18) return;
+
+  shieldHeld = false;
+  p.slideTimer = 0; slideHeld = false;
+
+  if (p.y < GROUND_Y - 18) {
+    p.attackKind = 'air';
+    p.attackDuration = 0.25; p.attackTimer = 0.25; p.attackCooldown = 0.24;
+    p.lungeX = 24;
+    triggerSlashEffect('air', p.x + 28, p.y - 45, run.weapon.reach);
+  } else {
+    const step = p.comboIndex % 3;
+    p.comboIndex = (p.comboIndex + 1) % 3;
+    p.comboResetTimer = 0.95;
+
+    if (step === 0) {
+      p.attackKind = 'combo1';
+      p.attackDuration = 0.22; p.attackTimer = 0.22; p.attackCooldown = 0.20;
+      p.lungeX = run.inDuel ? 34 : 18;
+      triggerSlashEffect('combo1', p.x + 38, p.y - 48, run.weapon.reach);
+    } else if (step === 1) {
+      p.attackKind = 'combo2';
+      p.attackDuration = 0.22; p.attackTimer = 0.22; p.attackCooldown = 0.20;
+      p.lungeX = run.inDuel ? 40 : 22;
+      triggerSlashEffect('combo2', p.x + 42, p.y - 46, run.weapon.reach + 6);
+    } else {
+      p.attackKind = 'combo3';
+      p.attackDuration = 0.26; p.attackTimer = 0.26; p.attackCooldown = 0.26;
+      p.lungeX = run.inDuel ? 58 : 30;
+      triggerSlashEffect('combo3', p.x + 46, p.y - 44, run.weapon.reach + 26);
+    }
+  }
+
+  p.attackHitSet.clear();
+  playSound('slash');
+}
+
+function doHeavyAttack() {
+  if (gameState !== 'playing') return;
+  const p = run.player;
+  if (p.heavyCooldown > 0 || p.attackCooldown > 0.1) return;
+
+  shieldHeld = false;
+  p.slideTimer = 0; slideHeld = false;
+  p.attackKind = 'heavy';
+  p.attackDuration = 0.30; p.attackTimer = 0.30; p.attackCooldown = 0.30;
+  p.heavyCooldown = 1.2;
+  p.lungeX = run.inDuel ? 48 : 25;
+  if (p.y >= GROUND_Y - 2) p.vy = -215;
+  p.attackHitSet.clear();
+
+  triggerSlashEffect('heavy', p.x + 50, p.y - 50, run.weapon.reach + 22);
+  playSound('heavy');
+  updateActionButtons();
+}
+
+function doFuryAttack() {
+  if (gameState !== 'playing') return;
+  const p = run.player;
+  if (p.fury < 100) return;
+
+  shieldHeld = false;
+  p.fury = 0; p.furyQueue = 3; p.furyBurstTimer = 0; p.invulnTimer = 0.65;
+  playSound('parry'); run.shake = 0.25;
+  spawnParticles(p.x + 35, p.y - 45, 22, '#ffd966', 280, true);
+  updateActionButtons();
+}
+
+function setShield(down) {
+  if (gameState !== 'playing') { shieldHeld = false; return; }
+  const p = run.player;
+  if (down && !shieldHeld) {
+    shieldHeld = true;
+    p.shieldHeldTime = 0;
+    p.parryWindow = run.shield.totalParry;
+    p.slideTimer = 0; slideHeld = false;
+    p.attackTimer = 0;
+    p.lungeX = 0;
+  } else if (!down) {
+    shieldHeld = false;
+  }
+}
+
+function updateActionButtons() {
+  if (!run) return;
+  const p = run.player;
+  const furyBtn = document.getElementById('btnFury');
+  const heavyBtn = document.getElementById('btnHeavy');
+  const ready = p.fury >= 100;
+  furyBtn.disabled = !ready;
+  furyBtn.classList.toggle('ready', ready);
+  heavyBtn.disabled = p.heavyCooldown > 0;
+}
+
+// ===== GESTOS NO CANVAS =====
+let gesturePointerId = null;
+let gestureStartY = 0;
+let gestureStartTime = 0;
+let gestureTriggered = false;
+let shieldPointerId = null;
+
+canvas.addEventListener('pointerdown', (e) => {
+  if (gameState !== 'playing') return;
+  e.preventDefault();
+  if (gesturePointerId === null) {
+    gesturePointerId = e.pointerId;
+    gestureStartY = e.clientY;
+    gestureStartTime = performance.now();
+    gestureTriggered = false;
+  }
+});
+
+window.addEventListener('pointermove', (e) => {
+  if (gameState !== 'playing' || e.pointerId !== gesturePointerId) return;
+  const dy = e.clientY - gestureStartY;
+  if (!gestureTriggered && dy < -24) {
+    gestureTriggered = true;
+    doJump();
+  } else if (!gestureTriggered && dy > 24) {
+    gestureTriggered = true;
+    setSlide(true);
+  }
+});
+
+function handlePointerEnd(e) {
+  if (e.pointerId === gesturePointerId) {
+    if (!gestureTriggered && gameState === 'playing' && (performance.now() - gestureStartTime) < 240) {
+      doAttack();
+    }
+    if (gestureTriggered && slideHeld) {
+      setSlide(false);
+    }
+    gesturePointerId = null;
+  }
+  if (e.pointerId === shieldPointerId) {
+    shieldPointerId = null;
+    setShield(false);
+  }
+}
+
+window.addEventListener('pointerup', handlePointerEnd);
+window.addEventListener('pointercancel', handlePointerEnd);
+
+document.getElementById('btnAttack').addEventListener('pointerdown', (e) => { e.preventDefault(); doAttack(); });
+document.getElementById('btnHeavy').addEventListener('pointerdown', (e) => { e.preventDefault(); doHeavyAttack(); });
+document.getElementById('btnFury').addEventListener('pointerdown', (e) => { e.preventDefault(); doFuryAttack(); });
+document.getElementById('btnShield').addEventListener('pointerdown', (e) => {
+  e.preventDefault();
+  shieldPointerId = e.pointerId;
+  setShield(true);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (gameState !== 'playing') return;
+  const k = e.key.toLowerCase();
+  if (e.repeat && (k === 'k' || k === 'shift' || k === 's' || k === 'arrowdown')) return;
+  if (k === 'w' || k === 'arrowup' || k === ' ') { e.preventDefault(); doJump(); }
+  if (k === 's' || k === 'arrowdown') { e.preventDefault(); setSlide(true); }
+  if (k === 'j' || k === 'z' || k === 'enter') { e.preventDefault(); doAttack(); }
+  if (k === 'q' || k === 'u') { e.preventDefault(); doHeavyAttack(); }
+  if (k === 'l' || k === 'e') { e.preventDefault(); doFuryAttack(); }
+  if (k === 'k' || k === 'shift') { e.preventDefault(); setShield(true); }
+});
+window.addEventListener('keyup', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === 'k' || k === 'shift') setShield(false);
+  if (k === 's' || k === 'arrowdown') setSlide(false);
+});
+
+// ================= PARTÍCULAS E DANO =================
+function spawnParticles(x, y, count, color, force = 190, glow = false) {
+  for (let i = 0; i < count; i++) {
+    run.particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * force, vy: -Math.random() * force * 0.9,
+      life: 0.28 + Math.random() * 0.32, size: 2.5 + Math.random() * 3.8, color, glow
+    });
+  }
+}
+
+function addFloatText(x, y, text, color) {
+  run.floatingTexts.push({ x, y, text, color, life: 0.95 });
+}
+
+function applyEnemyAttackToPlayer(attacker, rawDmg, attackType = 'normal') {
+  const p = run.player;
+  if (p.invulnTimer > 0) return;
+
+  const isSliding = slideHeld || p.slideTimer > 0;
+  if (attackType === 'low' && p.y < GROUND_Y - 30) return;
+  if (attackType === 'high' && isSliding) return;
+
+  if (shieldHeld) {
+    if (p.parryWindow > 0) {
+      playSound('parry');
+      run.hitStop = 0.08; run.shake = 0.16;
+      p.hurtRecoil = -8;
+      p.fury = Math.min(100, p.fury + 38);
+      updateActionButtons();
+      spawnParticles(p.x + 28, p.y - 44, 22, '#ffd966', 260, true);
+      addFloatText(p.x + 15, p.y - 92, '✨ APAROU! CONTRA-ATAQUE!', '#ffd966');
+
+      if (attacker) {
+        attacker.state = 'staggered'; attacker.timer = 1.85;
+        if (run.shield.totalThorns > 0) {
+          attacker.hp -= run.shield.totalThorns;
+          attacker.hurtFlash = 0.16;
+          addFloatText(attacker.x, attacker.y - 80, `ESCUDO -${run.shield.totalThorns}!`, '#5ceeff');
+        }
+      }
+      p.invulnTimer = 0.3;
+      return;
+    } else {
+      const reduced = Math.max(1, rawDmg - run.armor.totalDef);
+      const blockedDmg = Math.max(1, Math.floor(reduced * (1 - run.shield.totalBlock)));
+      p.hp = Math.max(0, p.hp - blockedDmg);
+      p.hurtRecoil = -14;
+      p.fury = Math.min(100, p.fury + 12);
+      updateActionButtons();
+      playSound('block');
+      spawnParticles(p.x + 26, p.y - 42, 12, '#57a0e0', 170, true);
+      addFloatText(p.x, p.y - 85, `BLOQUEOU (-${blockedDmg})`, '#57a0e0');
+      p.invulnTimer = 0.45;
+      if (p.hp <= 0) endRun('Sua guarda cedeu na arena.');
+      return;
+    }
+  }
+
+  const dmg = Math.max(4, rawDmg - run.armor.totalDef);
+  p.hp = Math.max(0, p.hp - dmg);
+  p.invulnTimer = 0.58;
+  p.hurtTimer = 0.36;
+  p.hurtRecoil = -30;
+  p.attackTimer = 0;
+  p.lungeX = 0;
+  if (p.y >= GROUND_Y - 2) p.vy = -125;
+
+  run.shake = 0.28; run.hitStop = 0.055; run.hurtFlashScreen = 0.28;
+  playSound('hurt');
+  spawnParticles(p.x - 10, GROUND_Y, 10, '#e0b878', 150);
+  spawnParticles(p.x, p.y - 42, 16, '#e63535', 240, true);
+  addFloatText(p.x, p.y - 92, `-${dmg}!`, '#ff4747');
+
+  if (p.hp <= 0) endRun('Caiu diante dos campeões da Odisseia.');
+}
+
+function endRun(reason) {
+  gameState = 'gameover';
+  shieldHeld = false; slideHeld = false;
+  gesturePointerId = null; shieldPointerId = null;
+  document.getElementById('combatHud').classList.remove('active');
+  document.getElementById('gestureBadge').classList.remove('active');
+
+  const finalDist = Math.floor(run.dist);
+  if (finalDist > save.bestDist) save.bestDist = finalDist;
+  const totalGold = run.goldEarned + Math.floor(finalDist * 0.3);
+  save.gold += totalGold;
+  persist();
+
+  document.getElementById('go-reason').textContent = reason;
+  document.getElementById('go-dist').textContent = finalDist;
+  document.getElementById('go-kills').textContent = run.kills;
+  document.getElementById('go-gold').textContent = totalGold;
+  document.getElementById('gameOverOverlay').classList.add('active');
+}
+
+// ================= SPAWNS =================
+function spawnCoinArc(startX, high = true) {
+  const count = 4;
+  for (let i = 0; i < count; i++) {
+    const cx = startX + i * 38;
+    const cy = high ? GROUND_Y - 75 - Math.sin((i / (count - 1)) * Math.PI) * 58 : GROUND_Y - 20;
+    run.coins.push({ x: cx, y: cy, val: 6, phase: i * 0.6 });
+  }
+}
+
+function spawnEncounterOrProp() {
+  const diff = 1 + Math.floor(run.dist / 145) * 0.3;
+  const r = Math.random();
+
+  if (r < 0.48) {
+    const kindRoll = Math.random();
+    let e;
+    if (kindRoll < 0.44) {
+      e = { type: 'barbarian', name: 'Gladiador Bárbaro', w: 48, h: 66, hp: 54, dmg: 16, gold: 16, windup: 0.72, idleTime: 1.1 };
+    } else if (kindRoll < 0.78) {
+      e = { type: 'hoplite', name: 'Hoplita Renegado', w: 52, h: 76, hp: 82, dmg: 22, gold: 26, windup: 0.68, idleTime: 1.0 };
+    } else {
+      e = { type: 'harpy', name: 'Harpia da Odisseia', w: 54, h: 48, hp: 46, dmg: 18, gold: 18, windup: 0.66, idleTime: 1.0 };
+    }
+    run.enemies.push({
+      ...e,
+      x: 910, baseDuelX: run.player.x + 92, knockbackX: 0,
+      y: e.type === 'harpy' ? GROUND_Y - 46 : GROUND_Y,
+      hp: Math.floor(e.hp * diff), maxHp: Math.floor(e.hp * diff), dmg: Math.floor(e.dmg * diff),
+      state: 'approach', timer: 0.7, hurtFlash: 0, wingPhase: 0, id: Math.random()
+    });
+  } else if (r < 0.66) {
+    run.props.push({ type: 'spikes', x: 910, y: GROUND_Y, w: 48, h: 34, dmg: 18 });
+    spawnCoinArc(855, true);
+  } else if (r < 0.82) {
+    run.props.push({ type: 'highbeam', x: 910, y: GROUND_Y - 40, w: 66, h: 44, dmg: 16 });
+    spawnCoinArc(855, false);
+  } else if (r < 0.92) {
+    if (Math.random() < 0.55) spawnCoinArc(880, Math.random() < 0.65);
+    else run.props.push({ type: 'crate', x: 910, y: GROUND_Y, w: 36, h: 40, gold: 24 });
+  } else {
+    run.props.push({ type: 'shrine', x: 910, y: GROUND_Y, w: 44, h: 64, used: false });
+  }
+}
+
+function spawnBoss() {
+  run.bossCount++;
+  const isCyclops = run.bossCount % 2 === 0;
+  const mult = 1 + (run.bossCount - 1) * 0.52;
+  run.boss = {
+    type: isCyclops ? 'cyclops' : 'minotaur',
+    name: isCyclops ? 'CICLOPE DO OLIMPO' : 'MINOTAURO DE CRETA',
+    x: 960, targetX: 555, y: GROUND_Y,
+    hp: Math.floor((isCyclops ? 310 : 250) * mult),
+    maxHp: Math.floor((isCyclops ? 310 : 250) * mult),
+    dmg: Math.floor(27 * mult),
+    state: 'enter', attackKind: 'direct', timer: 0, hurtFlash: 0, hasHit: false, id: 'boss_' + run.bossCount
+  };
+}
+
+// ================= UPDATE =================
+function update(dt) {
+  globalTime += dt;
+
+  clouds.forEach(c => { c.x -= c.s * dt; if (c.x < -160) c.x = 960; });
+  dustMotes.forEach(e => {
+    e.phase += dt * 2.2; e.y -= e.s * dt; e.x += Math.sin(e.phase) * 18 * dt;
+    if (e.y < 60) { e.y = GROUND_Y - 10; e.x = Math.random() * 880; }
+  });
+
+  if (gameState !== 'playing') return;
+
+  if (run.hitStop > 0) { run.hitStop -= dt; return; }
+  if (run.shake > 0) run.shake -= dt;
+  if (run.hurtFlashScreen > 0) run.hurtFlashScreen -= dt;
+
+  const p = run.player;
+  p.animTime += dt;
+  if (p.slideTimer > 0) p.slideTimer -= dt;
+  if (p.attackTimer > 0) p.attackTimer -= dt;
+  if (p.attackCooldown > 0) p.attackCooldown -= dt;
+  if (p.hurtTimer > 0) p.hurtTimer -= dt;
+  if (p.hurtRecoil < 0) p.hurtRecoil = Math.min(0, p.hurtRecoil + 85 * dt);
+  if (p.heavyCooldown > 0) {
+    p.heavyCooldown -= dt;
+    if (p.heavyCooldown <= 0) updateActionButtons();
+  }
+  if (p.comboResetTimer > 0) {
+    p.comboResetTimer -= dt;
+    if (p.comboResetTimer <= 0) p.comboIndex = 0;
+  }
+  if (p.invulnTimer > 0) p.invulnTimer -= dt;
+  if (p.lungeX > 0) p.lungeX = Math.max(0, p.lungeX - 210 * dt);
+
+  if (p.furyQueue > 0) {
+    p.furyBurstTimer -= dt;
+    if (p.furyBurstTimer <= 0) {
+      p.furyQueue--; p.furyBurstTimer = 0.14;
+      p.attackKind = 'fury'; p.attackDuration = 0.16; p.attackTimer = 0.16;
+      p.lungeX = 36; p.attackHitSet.clear();
+      triggerSlashEffect('fury', p.x + 50, p.y - 48, run.weapon.reach + 36);
+      playSound('slash');
+    }
+  }
+
+  if (shieldHeld) {
+    p.shieldHeldTime += dt;
+    if (p.parryWindow > 0) p.parryWindow -= dt;
+  } else {
+    p.parryWindow = 0;
+  }
+
+  p.vy += 1550 * dt;
+  p.y += p.vy * dt;
+  if (p.y < GROUND_Y - 2) {
+    p.wasInAir = true;
+  } else {
+    if (p.wasInAir) { p.wasInAir = false; spawnParticles(p.x, GROUND_Y, 8, '#e0b878', 140); }
+    p.y = GROUND_Y; p.vy = 0; p.jumpsLeft = 2;
+  }
+
+  const isSliding = (slideHeld || p.slideTimer > 0) && p.y >= GROUND_Y - 4;
+  if (isSliding && !run.inDuel) {
+    p.slideDustTimer -= dt;
+    if (p.slideDustTimer <= 0) { p.slideDustTimer = 0.05; spawnParticles(p.x - 10, GROUND_Y, 2, '#e0b878', 90); }
+  }
+
+  const activeEnemy = run.enemies[0];
+  const duelTriggerX = p.x + 96;
+  run.inDuel = Boolean(run.boss) || Boolean(activeEnemy && activeEnemy.x <= duelTriggerX + 35 && activeEnemy.x >= p.x - 10);
+
+  const targetZoom = run.inDuel ? 1.07 : 1.0;
+  run.camZoom += (targetZoom - run.camZoom) * Math.min(1, dt * 6);
+
+  const worldSpeed = run.inDuel ? 0 : run.speed;
+
+  if (!run.inDuel) {
+    run.dist += (worldSpeed * dt) / 26;
+    run.speed = Math.min(355, 255 + run.dist * 0.12);
+
+    bgArches.forEach(a => { a.x -= worldSpeed * 0.16 * dt; if (a.x < -180) a.x += 7 * 185; });
+    bgPillars.forEach(pl => { pl.x -= worldSpeed * 0.45 * dt; if (pl.x < -120) pl.x += 9 * 140; });
+    sandRipples.forEach(s => { s.x -= worldSpeed * dt; if (s.x < -40) s.x += 24 * 42; });
+    fgColumns.forEach(c => { c.x -= worldSpeed * 1.4 * dt; if (c.x < -80) c.x += 5 * 330; });
+
+    if (run.dist >= run.nextBossDist && run.enemies.length === 0) {
+      spawnBoss();
+    } else if (run.dist < run.nextBossDist) {
+      run.spawnTimer -= dt;
+      if (run.spawnTimer <= 0) { spawnEncounterOrProp(); run.spawnTimer = 1.05 + Math.random() * 0.6; }
+    }
+  }
+
+  const pHeight = isSliding ? 28 : 74;
+  const pxCur = p.x + p.lungeX + p.hurtRecoil;
+  const pBox = { x: pxCur - 16, y: p.y - pHeight, w: 32, h: pHeight };
+  const atkBonusReach = p.attackKind === 'combo3' || p.attackKind === 'heavy' ? 28 : p.attackKind === 'fury' ? 40 : 8;
+  const atkBox = p.attackTimer > 0
+    ? { x: pxCur - 10, y: p.y - 110, w: run.weapon.reach + atkBonusReach, h: 112 }
+    : null;
+
+  for (let i = run.coins.length - 1; i >= 0; i--) {
+    const c = run.coins[i];
+    c.x -= worldSpeed * dt;
+    const cBox = { x: c.x - 16, y: c.y - 16, w: 32, h: 32 };
+    if (rectsOverlap(pBox, cBox)) {
+      run.goldEarned += c.val; playSound('coin');
+      spawnParticles(c.x, c.y, 8, '#ffe066', 140, true);
+      addFloatText(c.x, c.y - 14, `+${c.val} 🪙`, '#a85a00');
+      run.coins.splice(i, 1); continue;
+    }
+    if (c.x < -50) run.coins.splice(i, 1);
+  }
+
+  for (let i = run.props.length - 1; i >= 0; i--) {
+    const pr = run.props[i];
+    pr.x -= worldSpeed * dt;
+    const prBox = { x: pr.x - pr.w / 2, y: pr.y - pr.h, w: pr.w, h: pr.h };
+
+    if (pr.type === 'crate') {
+      if (atkBox && rectsOverlap(atkBox, prBox)) {
+        run.goldEarned += pr.gold; playSound('coin');
+        spawnParticles(pr.x, pr.y - 18, 12, '#c97b4b', 210);
+        addFloatText(pr.x, pr.y - 45, `+${pr.gold} 🪙`, '#a85a00');
+        run.props.splice(i, 1); continue;
+      }
+    } else if (pr.type === 'shrine') {
+      if (!pr.used && rectsOverlap(pBox, prBox)) {
+        pr.used = true;
+        const heal = Math.floor(p.maxHp * 0.25);
+        p.hp = Math.min(p.maxHp, p.hp + heal);
+        playSound('parry');
+        spawnParticles(pr.x, pr.y - 32, 18, '#ffd966', 170, true);
+        addFloatText(pr.x, pr.y - 75, `+${heal} VIDA!`, '#207a3c');
+      }
+    } else if (rectsOverlap(pBox, prBox)) {
+      applyEnemyAttackToPlayer(null, pr.dmg, 'trap');
+    }
+    if (pr.x < -90) run.props.splice(i, 1);
+  }
+
+  for (let i = run.enemies.length - 1; i >= 0; i--) {
+    const e = run.enemies[i];
+    if (e.hurtFlash > 0) e.hurtFlash -= dt;
+    if (e.type === 'harpy') e.wingPhase += dt * 26;
+    if (e.knockbackX > 0) e.knockbackX = Math.max(0, e.knockbackX - 110 * dt);
+
+    if (e.state === 'approach') {
+      e.x -= (worldSpeed + 75) * dt;
+      if (e.x <= e.baseDuelX) { e.x = e.baseDuelX; e.state = 'idle'; e.timer = 0.7; }
+    } else if (e.state === 'idle') {
+      e.timer -= dt;
+      if (e.timer <= 0) { e.state = 'windup'; e.timer = e.windup; }
+    } else if (e.state === 'windup') {
+      e.timer -= dt;
+      if (e.timer <= 0) { e.state = 'strike'; e.timer = 0.22; e.hasHit = false; }
+    } else if (e.state === 'strike') {
+      e.timer -= dt;
+      if (!e.hasHit) { e.hasHit = true; applyEnemyAttackToPlayer(e, e.dmg, 'normal'); }
+      if (e.state === 'strike' && e.timer <= 0) { e.state = 'recover'; e.timer = e.idleTime; }
+    } else if (e.state === 'staggered' || e.state === 'recover') {
+      e.timer -= dt;
+      if (e.timer <= 0) { e.state = 'idle'; e.timer = 0.4; }
+    }
+
+    const curX = e.x + e.knockbackX;
+    const eBox = { x: curX - e.w / 2, y: e.y - e.h, w: e.w, h: e.h };
+
+    if (atkBox && !p.attackHitSet.has(e.id) && rectsOverlap(atkBox, eBox)) {
+      p.attackHitSet.add(e.id);
+      let mult = p.attackKind === 'combo2' ? 1.15 : p.attackKind === 'combo3' ? 1.4 : p.attackKind === 'air' ? 1.3 : p.attackKind === 'heavy' ? 1.85 : p.attackKind === 'fury' ? 1.25 : 1.0;
+      const isCrit = e.state === 'staggered' || p.attackKind === 'heavy' || p.attackKind === 'fury';
+      if (e.state === 'staggered') mult *= 1.5;
+
+      const dmg = Math.floor(run.weapon.totalDmg * mult);
+      e.hp -= dmg; e.hurtFlash = 0.15;
+      e.knockbackX = Math.min(34, e.knockbackX + (p.attackKind === 'combo3' || p.attackKind === 'heavy' ? 28 : 12));
+
+      if (p.attackKind === 'heavy' && e.state !== 'staggered') { e.state = 'staggered'; e.timer = 1.2; }
+
+      run.hitStop = p.attackKind === 'heavy' ? 0.06 : 0.035;
+      run.shake = p.attackKind === 'heavy' ? 0.18 : 0.08;
+      playSound('hit');
+
+      if (p.attackKind !== 'fury') { p.fury = Math.min(100, p.fury + 16); updateActionButtons(); }
+
+      spawnParticles(curX - 8, e.y - e.h / 2, isCrit ? 18 : 10, isCrit ? '#ffd966' : run.weapon.trail, 230, true);
+      addFloatText(curX, e.y - e.h - 14, isCrit ? `CRÍTICO -${dmg}!` : `-${dmg}`, isCrit ? '#ffe066' : '#fff');
+    }
+
+    if (e.hp <= 0) {
+      run.kills++; run.goldEarned += e.gold; playSound('coin');
+      addFloatText(curX, e.y - 30, `+${e.gold} 🪙`, '#a85a00');
+      spawnParticles(curX, e.y - 28, 20, '#3a2216', 240);
+      run.enemies.splice(i, 1);
+    }
+  }
+
+  if (run.boss) {
+    const b = run.boss;
+    if (b.hurtFlash > 0) b.hurtFlash -= dt;
+
+    if (b.state === 'enter') {
+      b.x -= 190 * dt;
+      if (b.x <= b.targetX) { b.x = b.targetX; b.state = 'idle'; b.timer = 1.1; }
+    } else if (b.state === 'idle') {
+      b.timer -= dt;
+      if (b.timer <= 0) {
+        const kinds = ['direct', 'low', 'high'];
+        b.attackKind = kinds[Math.floor(Math.random() * kinds.length)];
+        b.state = 'windup'; b.timer = 0.85;
+      }
+    } else if (b.state === 'windup') {
+      b.timer -= dt;
+      if (b.timer <= 0) { b.state = 'strike'; b.timer = 0.28; b.hasHit = false; }
+    } else if (b.state === 'strike') {
+      b.timer -= dt;
+      if (!b.hasHit) { b.hasHit = true; applyEnemyAttackToPlayer(b, b.dmg, b.attackKind); }
+      if (b.state === 'strike' && b.timer <= 0) { b.state = 'recover'; b.timer = 1.25; }
+    } else if (b.state === 'staggered' || b.state === 'recover') {
+      b.timer -= dt;
+      if (b.timer <= 0) { b.state = 'idle'; b.timer = 0.6; }
+    }
+
+    const bossBox = { x: b.x - 275, y: GROUND_Y - 210, w: 370, h: 210 };
+    if (atkBox && !p.attackHitSet.has(b.id) && rectsOverlap(atkBox, bossBox)) {
+      p.attackHitSet.add(b.id);
+      let mult = p.attackKind === 'heavy' ? 1.85 : p.attackKind === 'combo3' ? 1.4 : p.attackKind === 'fury' ? 1.25 : 1.05;
+      const isCrit = b.state === 'staggered' || p.attackKind === 'heavy' || p.attackKind === 'fury';
+      if (b.state === 'staggered') mult *= 1.5;
+
+      const dmg = Math.floor(run.weapon.totalDmg * mult);
+      b.hp -= dmg; b.hurtFlash = 0.14;
+      run.hitStop = 0.04; run.shake = 0.14; playSound('hit');
+
+      if (p.attackKind !== 'fury') { p.fury = Math.min(100, p.fury + 14); updateActionButtons(); }
+
+      spawnParticles(p.x + 85, p.y - 52, isCrit ? 18 : 10, isCrit ? '#ffd966' : run.weapon.trail, 250, true);
+      addFloatText(p.x + 95, p.y - 95, isCrit ? `CRÍTICO -${dmg}!` : `-${dmg}`, isCrit ? '#ffe066' : '#fff');
+    }
+
+    if (b.hp <= 0) {
+      const reward = 120 + run.bossCount * 65;
+      run.goldEarned += reward; run.kills++;
+      p.hp = Math.min(p.maxHp, p.hp + Math.floor(p.maxHp * 0.35));
+      playSound('coin');
+      addFloatText(440, 180, `CHEFE DERROTADO! +${reward} 🪙`, '#ffe066');
+      spawnParticles(b.x - 100, GROUND_Y - 60, 34, '#3b2416', 290);
+      run.boss = null; run.nextBossDist += 220;
+    }
+  }
+
+  for (let i = run.rings.length - 1; i >= 0; i--) { run.rings[i].life -= dt; if (run.rings[i].life <= 0) run.rings.splice(i, 1); }
+  for (let i = run.particles.length - 1; i >= 0; i--) {
+    const pt = run.particles[i];
+    pt.x += pt.vx * dt; pt.y += pt.vy * dt; pt.vy += 450 * dt; pt.life -= dt;
+    if (pt.life <= 0) run.particles.splice(i, 1);
+  }
+  for (let i = run.slashes.length - 1; i >= 0; i--) { run.slashes[i].life -= dt; if (run.slashes[i].life <= 0) run.slashes.splice(i, 1); }
+  for (let i = run.floatingTexts.length - 1; i >= 0; i--) {
+    const ft = run.floatingTexts[i]; ft.y -= 44 * dt; ft.life -= dt;
+    if (ft.life <= 0) run.floatingTexts.splice(i, 1);
+  }
+}
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+// ================= DESENHO DO GLADIADOR =================
+function drawGladiatorModel(tCtx, x, y, opts) {
+  const {
+    armor, weapon, shield,
+    running, inDuel, animTime, vy, inAir,
+    sliding, hurtTimer, invuln, defending, parryWindow,
+    attackTimer, attackDuration, attackKind
+  } = opts;
+
+  tCtx.save();
+  tCtx.translate(x, y);
+  if (invuln && !hurtTimer) tCtx.globalAlpha = 0.6;
+  tCtx.scale(1.18, 1.18);
+
+  const bulk = armor.bulk;
+  const torsoW = 19 + bulk * 2.1;
+  const torsoH = 30 + Math.floor(bulk * 0.6);
+  const skinColor = '#d49a6a';
+  const legColor = bulk >= 4 ? armor.colors[0] : skinColor;
+
+  const armorGrad = tCtx.createLinearGradient(-torsoW / 2, -56, torsoW / 2, -24);
+  if (hurtTimer > 0) {
+    armorGrad.addColorStop(0, '#ff6666'); armorGrad.addColorStop(1, '#8c1d1d');
+  } else {
+    armorGrad.addColorStop(0, armor.colors[0]);
+    armorGrad.addColorStop(0.65, armor.colors[1]);
+    armorGrad.addColorStop(1, '#261a12');
+  }
+
+  const capeWave = Math.sin(animTime * (running ? 14 : 4)) * (running ? 8 : 3);
+
+  if (hurtTimer > 0) {
+    tCtx.rotate(-0.28);
+    tCtx.translate(-4, 2);
+  }
+
+  if (sliding) {
+    if (armor.cape) {
+      tCtx.fillStyle = armor.cape;
+      tCtx.beginPath();
+      tCtx.moveTo(-14, -22); tCtx.quadraticCurveTo(-38, -28 + capeWave * 0.3, -64, -10); tCtx.lineTo(-22, -8); tCtx.fill();
+    }
+    tCtx.strokeStyle = legColor; tCtx.lineWidth = 7; tCtx.lineCap = 'round';
+    tCtx.beginPath(); tCtx.moveTo(-10, -10); tCtx.lineTo(-26, -12); tCtx.lineTo(-18, -3); tCtx.stroke();
+    tCtx.beginPath(); tCtx.moveTo(-6, -10); tCtx.lineTo(26, -4); tCtx.stroke();
+
+    tCtx.save();
+    tCtx.translate(-8, -12); tCtx.rotate(-0.62);
+    tCtx.fillStyle = armorGrad; tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.6;
+    tCtx.beginPath(); tCtx.roundRect(-torsoW / 2, -torsoH, torsoW, torsoH, 5); tCtx.fill(); tCtx.stroke();
+    tCtx.restore();
+
+    drawHelmet(tCtx, -18, -30, armor, armorGrad, 0, hurtTimer > 0);
+    drawShieldOnHero(tCtx, shield, false, 0, 8, -18);
+    tCtx.restore();
+    return;
+  }
+
+  if (armor.cape) {
+    const airCapeOff = inAir ? (vy > 0 ? -18 : 10) : 0;
+    const capeLen = 20 + bulk * 5;
+    const capeGrad = tCtx.createLinearGradient(-capeLen, -52, -4, -14);
+    capeGrad.addColorStop(0, armor.cape); capeGrad.addColorStop(1, '#3b0c0c');
+    tCtx.fillStyle = capeGrad;
+    tCtx.beginPath();
+    tCtx.moveTo(-4, -52);
+    tCtx.quadraticCurveTo(-22 - bulk * 2, -40 + capeWave + airCapeOff * 0.6, -26 - bulk * 3.5, -14 + airCapeOff);
+    tCtx.lineTo(-10, -20); tCtx.lineTo(-4, -28);
+    tCtx.fill();
+    tCtx.strokeStyle = bulk >= 5 ? armor.trim : '#1f140d'; tCtx.lineWidth = 1.4; tCtx.stroke();
+  }
+
+  tCtx.strokeStyle = legColor;
+  tCtx.lineWidth = 6.5 + bulk * 0.45;
+  tCtx.lineCap = 'round'; tCtx.lineJoin = 'round';
+
+  if (inAir) {
+    if (vy < -40) {
+      tCtx.beginPath(); tCtx.moveTo(2, -25); tCtx.lineTo(14, -20); tCtx.lineTo(6, -6); tCtx.stroke();
+      tCtx.beginPath(); tCtx.moveTo(-4, -25); tCtx.lineTo(-12, -10); tCtx.lineTo(-16, 4); tCtx.stroke();
+    } else {
+      tCtx.beginPath(); tCtx.moveTo(3, -25); tCtx.lineTo(11, -12); tCtx.lineTo(10, 0); tCtx.stroke();
+      tCtx.beginPath(); tCtx.moveTo(-3, -25); tCtx.lineTo(-9, -12); tCtx.lineTo(-12, -2); tCtx.stroke();
+    }
+  } else {
+    const legA = running ? Math.sin(animTime * 15) * 14 : -7;
+    const legB = running ? -Math.sin(animTime * 15) * 14 : 9;
+    tCtx.beginPath(); tCtx.moveTo(-3, -25); tCtx.lineTo(legA, -3); tCtx.stroke();
+    tCtx.beginPath(); tCtx.moveTo(4, -25); tCtx.lineTo(legB, -3); tCtx.stroke();
+
+    if (bulk >= 3) {
+      tCtx.fillStyle = armor.trim;
+      tCtx.beginPath(); tCtx.arc((-3 + legA) * 0.5, -13, 3.3, 0, Math.PI * 2); tCtx.fill();
+      tCtx.beginPath(); tCtx.arc((4 + legB) * 0.5, -13, 3.3, 0, Math.PI * 2); tCtx.fill();
+    }
+  }
+
+  if (bulk >= 1) {
+    tCtx.fillStyle = bulk >= 5 ? armor.trim : '#8f1d1d';
+    tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.2;
+    tCtx.fillRect(-torsoW * 0.45, -27, torsoW * 0.9, 7);
+    tCtx.strokeRect(-torsoW * 0.45, -27, torsoW * 0.9, 7);
+  }
+
+  tCtx.fillStyle = bulk === 0 ? skinColor : armorGrad;
+  tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.6;
+  tCtx.beginPath(); tCtx.roundRect(-torsoW / 2, -25 - torsoH, torsoW, torsoH, 5); tCtx.fill(); tCtx.stroke();
+
+  if (bulk === 0) {
+    tCtx.fillStyle = armor.colors[0];
+    tCtx.beginPath(); tCtx.moveTo(-9, -54); tCtx.lineTo(9, -31); tCtx.lineTo(9, -25); tCtx.lineTo(-9, -25); tCtx.fill();
+  } else {
+    tCtx.fillStyle = armor.trim;
+    tCtx.fillRect(-torsoW / 2, -31, torsoW, 3.5);
+  }
+  if (bulk === 3) {
+    tCtx.strokeStyle = '#2d363b'; tCtx.lineWidth = 1.4;
+    for (let sy = -49; sy <= -36; sy += 5) {
+      tCtx.beginPath(); tCtx.moveTo(-torsoW / 2 + 2, sy); tCtx.lineTo(torsoW / 2 - 2, sy); tCtx.stroke();
+    }
+  }
+  if (bulk === 4) {
+    tCtx.strokeStyle = '#5c3f12'; tCtx.lineWidth = 1.3;
+    tCtx.beginPath(); tCtx.moveTo(-5, -45); tCtx.lineTo(5, -45); tCtx.stroke();
+    tCtx.beginPath(); tCtx.moveTo(0, -45); tCtx.lineTo(0, -34); tCtx.stroke();
+  }
+  if (bulk === 5) {
+    tCtx.fillStyle = '#ffffff';
+    tCtx.beginPath(); tCtx.moveTo(-7, -48); tCtx.lineTo(0, -42); tCtx.lineTo(7, -48); tCtx.lineTo(0, -38); tCtx.fill();
+  }
+
+  if (bulk >= 1) {
+    const pSize = 6 + bulk * 1.25;
+    tCtx.fillStyle = armorGrad;
+    tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.6;
+    tCtx.beginPath(); tCtx.arc(-torsoW * 0.28, -51, pSize, 0, Math.PI * 2); tCtx.fill(); tCtx.stroke();
+    tCtx.strokeStyle = armor.trim; tCtx.lineWidth = 1.8;
+    tCtx.beginPath(); tCtx.arc(-torsoW * 0.28, -51, pSize - 1, -2.5, -0.3); tCtx.stroke();
+
+    if (bulk === 6) {
+      tCtx.fillStyle = '#fff5cc'; tCtx.strokeStyle = '#b88a1c'; tCtx.lineWidth = 1.2;
+      tCtx.beginPath();
+      tCtx.moveTo(-torsoW * 0.3, -54); tCtx.lineTo(-torsoW * 0.3 - 15, -75); tCtx.lineTo(-torsoW * 0.3 + 4, -57);
+      tCtx.fill(); tCtx.stroke();
+    }
+  }
+
+  const headY = -63 - Math.floor(bulk * 0.3);
+  drawHelmet(tCtx, 3, headY, armor, armorGrad, capeWave, hurtTimer > 0);
+  drawShieldOnHero(tCtx, shield, defending, parryWindow, defending ? 19 : -2, -39);
+
+  tCtx.save();
+  tCtx.translate(10, -43);
+  let swordRot = hurtTimer > 0 ? -1.1 : inDuel ? -0.42 : -0.75;
+  let thrustOff = 0;
+
+  if (attackTimer > 0 && hurtTimer <= 0) {
+    const t = 1 - (attackTimer / attackDuration);
+    if (attackKind === 'combo1' || attackKind === 'heavy' || attackKind === 'fury') swordRot = -1.6 + t * 2.5;
+    else if (attackKind === 'combo2') swordRot = 1.2 - t * 2.4;
+    else if (attackKind === 'combo3') { swordRot = 0.38; thrustOff = Math.sin(t * Math.PI) * 20; }
+    else if (attackKind === 'air') swordRot = t * Math.PI * 2;
+  }
+  tCtx.rotate(swordRot);
+  tCtx.translate(thrustOff, 0);
+  drawWeaponShape(tCtx, weapon);
+  tCtx.restore();
+
+  tCtx.restore();
+}
+
+function drawHelmet(tCtx, hx, hy, armor, armorGrad, capeWave, hurt) {
+  const h = armor.helm;
+  if (hurt) hy -= 1;
+
+  if (h === 'none' || h === 'band') {
+    tCtx.fillStyle = '#d49a6a'; tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.4;
+    tCtx.beginPath(); tCtx.arc(hx, hy, 9.5, 0, Math.PI * 2); tCtx.fill(); tCtx.stroke();
+    tCtx.fillStyle = '#2b1b12';
+    tCtx.beginPath(); tCtx.arc(hx - 1, hy - 3, 9, Math.PI, 0); tCtx.fill();
+    if (h === 'band') { tCtx.fillStyle = '#b81d1d'; tCtx.fillRect(hx - 9, hy - 5, 18, 3.5); }
+    tCtx.fillStyle = hurt ? '#ff4d4d' : '#1f140d';
+    tCtx.fillRect(hx + 3, hy - 1, 3.5, 2.2);
+  } else {
+    tCtx.fillStyle = armorGrad; tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.6;
+    tCtx.beginPath(); tCtx.arc(hx, hy, 11, 0, Math.PI * 2); tCtx.fill(); tCtx.stroke();
+    tCtx.strokeStyle = armor.trim; tCtx.lineWidth = 1.6;
+    tCtx.beginPath(); tCtx.arc(hx, hy, 9.5, -2.5, -0.3); tCtx.stroke();
+
+    if (h === 'centurion' || h === 'corinthian' || h === 'imperial' || h === 'olympus') {
+      tCtx.fillStyle = h === 'imperial' ? '#85186d' : h === 'olympus' ? '#ffd65c' : '#c91e1e';
+      tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.2;
+      tCtx.beginPath();
+      tCtx.moveTo(hx + 5, hy - 10);
+      tCtx.quadraticCurveTo(hx - 6, hy - 28, hx - 22, hy - 8 + capeWave * 0.3);
+      tCtx.lineTo(hx - 4, hy - 6);
+      tCtx.fill(); tCtx.stroke();
+    }
+
+    if (h === 'olympus') {
+      tCtx.fillStyle = '#ffe082';
+      tCtx.beginPath(); tCtx.moveTo(hx - 2, hy - 4); tCtx.lineTo(hx - 17, hy - 20); tCtx.lineTo(hx - 6, hy + 1); tCtx.fill();
+    }
+
+    tCtx.fillStyle = hurt ? '#ff4d4d' : h === 'olympus' ? '#ffd966' : '#ffffff';
+    tCtx.fillRect(hx + 4, hy - 2, 5.5, 2.6);
+  }
+}
+
+function drawWeaponShape(tCtx, weapon) {
+  const len = weapon.bladeLen;
+  const st = weapon.style;
+
+  tCtx.strokeStyle = '#3b2412'; tCtx.lineWidth = 4;
+  tCtx.beginPath(); tCtx.moveTo(-6, 4); tCtx.lineTo(4, -2); tCtx.stroke();
+
+  if (st === 'rudis' || st === 'gladius') {
+    tCtx.strokeStyle = st === 'rudis' ? '#705132' : '#f0c24b'; tCtx.lineWidth = 4;
+    tCtx.beginPath(); tCtx.moveTo(2, -8); tCtx.lineTo(-1, 8); tCtx.stroke();
+    tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 8;
+    tCtx.beginPath(); tCtx.moveTo(2, 0); tCtx.lineTo(len, -len * 0.4); tCtx.stroke();
+    tCtx.strokeStyle = st === 'rudis' ? '#b08659' : '#f2c15a'; tCtx.lineWidth = 5.5;
+    tCtx.stroke();
+  } else if (st === 'spear' || st === 'trident' || st === 'zeus') {
+    tCtx.strokeStyle = st === 'zeus' ? '#f5c84c' : '#5e3c20'; tCtx.lineWidth = 4.5;
+    tCtx.beginPath(); tCtx.moveTo(-16, 9); tCtx.lineTo(len, -len * 0.4); tCtx.stroke();
+
+    const tipX = len, tipY = -len * 0.4;
+    if (st === 'trident') {
+      tCtx.strokeStyle = '#dff5ff'; tCtx.lineWidth = 3.2;
+      tCtx.beginPath(); tCtx.moveTo(tipX - 6, tipY + 2); tCtx.lineTo(tipX + 12, tipY - 7); tCtx.stroke();
+      tCtx.beginPath(); tCtx.moveTo(tipX - 9, tipY - 5); tCtx.lineTo(tipX + 7, tipY - 14); tCtx.stroke();
+      tCtx.beginPath(); tCtx.moveTo(tipX - 4, tipY + 8); tCtx.lineTo(tipX + 12, tipY + 1); tCtx.stroke();
+    } else if (st === 'zeus') {
+      tCtx.save(); tCtx.shadowColor = '#00e5ff'; tCtx.shadowBlur = 12;
+      tCtx.strokeStyle = '#a8f8ff'; tCtx.lineWidth = 4;
+      tCtx.beginPath(); tCtx.moveTo(tipX - 10, tipY + 4); tCtx.lineTo(tipX + 14, tipY - 7); tCtx.stroke();
+      tCtx.restore();
+    } else {
+      tCtx.fillStyle = '#e8f0f5'; tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.2;
+      tCtx.beginPath(); tCtx.moveTo(tipX - 5, tipY); tCtx.lineTo(tipX + 14, tipY - 7); tCtx.lineTo(tipX - 1, tipY + 6); tCtx.closePath();
+      tCtx.fill(); tCtx.stroke();
+    }
+  } else if (st === 'falcata') {
+    tCtx.strokeStyle = '#f0c24b'; tCtx.lineWidth = 3.5;
+    tCtx.beginPath(); tCtx.moveTo(2, -8); tCtx.lineTo(-1, 8); tCtx.stroke();
+    tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 9;
+    tCtx.beginPath(); tCtx.moveTo(2, 0); tCtx.quadraticCurveTo(len * 0.6, -len * 0.1, len, -len * 0.45); tCtx.stroke();
+    tCtx.strokeStyle = '#e8f2f7'; tCtx.lineWidth = 6; tCtx.stroke();
+  } else if (st === 'labrys') {
+    tCtx.strokeStyle = '#5e3c20'; tCtx.lineWidth = 4.5;
+    tCtx.beginPath(); tCtx.moveTo(0, 0); tCtx.lineTo(len, -len * 0.36); tCtx.stroke();
+    tCtx.fillStyle = '#f0be4d'; tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 1.6;
+    tCtx.beginPath(); tCtx.arc(len * 0.8, -len * 0.28, 15, 0, Math.PI * 2); tCtx.fill(); tCtx.stroke();
+  } else if (st === 'apollo') {
+    tCtx.strokeStyle = '#ffd65c'; tCtx.lineWidth = 4;
+    tCtx.beginPath(); tCtx.moveTo(2, -9); tCtx.lineTo(-1, 9); tCtx.stroke();
+    tCtx.save(); tCtx.shadowColor = '#ff851b'; tCtx.shadowBlur = 10;
+    tCtx.strokeStyle = '#ff8c24'; tCtx.lineWidth = 7;
+    tCtx.beginPath(); tCtx.moveTo(2, 0); tCtx.lineTo(len, -len * 0.42); tCtx.stroke();
+    tCtx.strokeStyle = '#fff5bd'; tCtx.lineWidth = 2.5; tCtx.stroke();
+    tCtx.restore();
+  }
+}
+
+function drawShieldOnHero(tCtx, shield, defending, parryWindow, ox, oy) {
+  const st = shield.style;
+  tCtx.save();
+  tCtx.translate(ox, oy);
+  if (!defending) tCtx.scale(0.78, 0.78);
+
+  const w = st === 'buckler' ? 12 : st === 'parma' ? 15 : st === 'aspis' ? 18 : st === 'scutum' ? 20 : 20;
+  const h = st === 'buckler' ? 24 : st === 'parma' ? 32 : st === 'aspis' ? 40 : st === 'scutum' ? 52 : 48;
+
+  const shColor = st === 'buckler' ? '#855832'
+    : st === 'parma' ? '#d9a441'
+    : st === 'aspis' ? '#e0ae43'
+    : st === 'scutum' ? '#b32222'
+    : '#eef6fc';
+  const rim = st === 'buckler' ? '#3b2412' : '#ffd966';
+
+  tCtx.fillStyle = shColor; tCtx.strokeStyle = '#1f140d'; tCtx.lineWidth = 2.4;
+
+  if (st === 'buckler' || st === 'parma' || st === 'aspis') {
+    tCtx.beginPath(); tCtx.ellipse(0, 0, w * 0.58, h * 0.5, 0, 0, Math.PI * 2); tCtx.fill(); tCtx.stroke();
+    tCtx.strokeStyle = rim; tCtx.lineWidth = 1.6; tCtx.stroke();
+    if (st === 'aspis') {
+      tCtx.strokeStyle = '#7a1212'; tCtx.lineWidth = 3;
+      tCtx.beginPath(); tCtx.moveTo(-4, 8); tCtx.lineTo(0, -8); tCtx.lineTo(4, 8); tCtx.stroke();
+    }
+  } else {
+    tCtx.beginPath(); tCtx.roundRect(-w / 2, -h / 2, w, h, 4); tCtx.fill(); tCtx.stroke();
+    tCtx.strokeStyle = rim; tCtx.lineWidth = 1.8; tCtx.strokeRect(-w / 2 + 1, -h / 2 + 1, w - 2, h - 2);
+    if (st === 'scutum') { tCtx.fillStyle = '#ffd966'; tCtx.beginPath(); tCtx.arc(0, 0, 5.5, 0, Math.PI * 2); tCtx.fill(); }
+    else if (st === 'athena') { tCtx.fillStyle = '#00e5ff'; tCtx.beginPath(); tCtx.arc(0, 0, 6, 0, Math.PI * 2); tCtx.fill(); }
+  }
+
+  if (defending) {
+    const isParry = parryWindow > 0;
+    tCtx.globalCompositeOperation = 'lighter';
+    tCtx.strokeStyle = isParry ? 'rgba(255, 224, 102, 0.9)' : 'rgba(70, 144, 214, 0.65)';
+    tCtx.lineWidth = isParry ? 4 : 3;
+    tCtx.beginPath(); tCtx.arc(-4, 0, h * 0.72, -1.05, 1.05); tCtx.stroke();
+  }
+  tCtx.restore();
+}
+
+// ================= CENÁRIO DIURNO IMPERIAL =================
+function getBiome(dist) {
+  const z = Math.floor(dist / 180) % 3;
+  if (z === 0) return {
+    idx: 0,
+    top: '#387dc4', mid: '#80bee8', bot: '#f2e4c9',
+    sun: 'rgba(255, 245, 190, 0.95)', ray: 'rgba(255, 250, 220, 0.14)',
+    arch: '#bfa686', archDark: '#8c7254', pillar: '#d9c5a3', pillarShadow: '#a68e6c',
+    ground1: '#e6be7a', ground2: '#bf8c47', ground3: '#69461d',
+    rim: '#fff3d6', dust: 'rgba(255, 238, 175, 0.65)'
+  };
+  if (z === 1) return {
+    idx: 1,
+    top: '#246ab5', mid: '#6eb5eb', bot: '#e3f0f5',
+    sun: 'rgba(255, 250, 210, 0.9)', ray: 'rgba(255, 255, 240, 0.13)',
+    arch: '#c9cfd6', archDark: '#929ba6', pillar: '#ebe6dc', pillarShadow: '#b8b0a2',
+    ground1: '#d9ccb2', ground2: '#a69474', ground3: '#544834',
+    rim: '#ffffff', dust: 'rgba(255, 255, 230, 0.65)'
+  };
+  return {
+    idx: 2,
+    top: '#bd7c2b', mid: '#f0b85b', bot: '#fff1c9',
+    sun: 'rgba(255, 255, 235, 0.95)', ray: 'rgba(255, 255, 230, 0.18)',
+    arch: '#d9b56c', archDark: '#9e7d3c', pillar: '#f7eccd', pillarShadow: '#c7b385',
+    ground1: '#f0d797', ground2: '#bd9a4a', ground3: '#6b521d',
+    rim: '#ffffff', dust: 'rgba(255, 235, 160, 0.7)'
+  };
+}
+
+function draw() {
+  if (document.getElementById('shopOverlay').classList.contains('active')) {
+    drawShopPreview();
+  }
+
+  ctx.save();
+  const dist = run ? run.dist : 0;
+  const bio = getBiome(dist);
+
+  if (run) {
+    const z = run.camZoom;
+    const cx = run.player.x + 80;
+    const cy = GROUND_Y - 70;
+    ctx.translate(cx, cy); ctx.scale(z, z); ctx.translate(-cx, -cy);
+    if (run.shake > 0) ctx.translate((Math.random() - 0.5) * 9, (Math.random() - 0.5) * 9);
+  }
+
+  const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  grad.addColorStop(0, bio.top); grad.addColorStop(0.55, bio.mid); grad.addColorStop(1, bio.bot);
+  ctx.fillStyle = grad;
+  ctx.fillRect(-50, -50, canvas.width + 100, canvas.height + 100);
+
+  const sunGrad = ctx.createRadialGradient(690, 82, 18, 690, 82, 145);
+  sunGrad.addColorStop(0, bio.sun); sunGrad.addColorStop(0.25, 'rgba(255, 240, 175, 0.4)'); sunGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  ctx.fillStyle = sunGrad;
+  ctx.beginPath(); ctx.arc(690, 82, 145, 0, Math.PI * 2); ctx.fill();
+
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.65)';
+  clouds.forEach(c => {
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, c.w * 0.5, 16, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x - 24, c.y + 6, c.w * 0.3, 12, 0, 0, Math.PI * 2);
+    ctx.ellipse(c.x + 26, c.y + 6, c.w * 0.32, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+
+  ctx.fillStyle = bio.ray;
+  for (let r = 0; r < 4; r++) {
+    ctx.beginPath();
+    const rx = 120 + r * 210;
+    ctx.moveTo(rx, 0); ctx.lineTo(rx + 90, 0); ctx.lineTo(rx - 90, GROUND_Y); ctx.lineTo(rx - 195, GROUND_Y);
+    ctx.closePath(); ctx.fill();
+  }
+
+  bgArches.forEach(a => {
+    ctx.fillStyle = bio.arch;
+    ctx.fillRect(a.x, GROUND_Y - a.h, 30, a.h);
+    ctx.fillRect(a.x + a.w - 30, GROUND_Y - a.h, 30, a.h);
+    ctx.fillRect(a.x, GROUND_Y - a.h, a.w, 46);
+    ctx.fillRect(a.x, GROUND_Y - a.h - 45, 24, 45);
+    ctx.fillRect(a.x + a.w - 24, GROUND_Y - a.h - 45, 24, 45);
+    ctx.fillStyle = bio.archDark;
+    ctx.fillRect(a.x - 10, GROUND_Y - a.h - 56, a.w + 20, 14);
+  });
+
+  bgPillars.forEach(pl => {
+    const topY = GROUND_Y - pl.h;
+    ctx.fillStyle = bio.pillar;
+    ctx.fillRect(pl.x - pl.w / 2, topY, pl.w, pl.h);
+    ctx.fillStyle = bio.pillarShadow;
+    ctx.fillRect(pl.x + 2, topY, pl.w / 2 - 2, pl.h);
+    ctx.fillRect(pl.x - pl.w * 0.75, GROUND_Y - 16, pl.w * 1.5, 16);
+    if (!pl.broken) {
+      ctx.fillRect(pl.x - pl.w * 0.75, topY - 12, pl.w * 1.5, 12);
+      if (pl.seed % 2 === 0) {
+        ctx.fillStyle = bio.pillar;
+        ctx.beginPath(); ctx.moveTo(pl.x - 52, topY - 12); ctx.lineTo(pl.x, topY - 46); ctx.lineTo(pl.x + 52, topY - 12); ctx.fill();
+        ctx.fillStyle = '#a81c1c'; ctx.fillRect(pl.x - 8, topY + 12, 16, 48);
+        ctx.fillStyle = '#f5c84c'; ctx.fillRect(pl.x - 8, topY + 52, 16, 4);
+      }
+    }
+  });
+
+  dustMotes.forEach(e => {
+    ctx.fillStyle = bio.dust;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2); ctx.fill();
+  });
+
+  const groundGrad = ctx.createLinearGradient(0, GROUND_Y, 0, canvas.height);
+  groundGrad.addColorStop(0, bio.ground1); groundGrad.addColorStop(0.32, bio.ground2); groundGrad.addColorStop(1, bio.ground3);
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(-50, GROUND_Y, canvas.width + 100, canvas.height - GROUND_Y + 40);
+
+  ctx.strokeStyle = bio.rim; ctx.globalAlpha = 0.7; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(-50, GROUND_Y); ctx.lineTo(canvas.width + 50, GROUND_Y); ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  ctx.fillStyle = 'rgba(110, 72, 28, 0.25)';
+  sandRipples.forEach(s => { ctx.beginPath(); ctx.ellipse(s.x, s.y, s.w * 0.5, 3, 0, 0, Math.PI * 2); ctx.fill(); });
+
+  if (run) {
+    run.rings.forEach(rg => {
+      const t = 1 - (rg.life / rg.maxLife);
+      const curR = rg.r + (rg.maxR - rg.r) * t;
+      ctx.save();
+      ctx.strokeStyle = rg.color; ctx.globalAlpha = Math.max(0, rg.life / rg.maxLife); ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.ellipse(rg.x, rg.y, curR, curR * 0.35, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    });
+
+    run.coins.forEach(c => {
+      const spin = Math.cos(globalTime * 6 + c.phase);
+      const rX = Math.max(3, Math.abs(spin) * 11.5);
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.fillStyle = 'rgba(255, 224, 102, 0.35)';
+      ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#f5c84c';
+      ctx.strokeStyle = '#7a520a'; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.ellipse(0, 0, rX, 11.5, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      if (rX > 6) { ctx.fillStyle = '#fff5bd'; ctx.fillRect(-1.5, -5, 3, 10); }
+      ctx.restore();
+    });
+
+    run.props.forEach(pr => {
+      if (pr.type === 'spikes') {
+        for (let s = -18; s <= 18; s += 12) {
+          ctx.fillStyle = '#4f443c'; ctx.strokeStyle = '#1f140d'; ctx.lineWidth = 1.2;
+          ctx.beginPath(); ctx.moveTo(pr.x + s - 6, GROUND_Y); ctx.lineTo(pr.x + s, GROUND_Y - 34); ctx.lineTo(pr.x + s + 6, GROUND_Y); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = '#c92a2a';
+          ctx.beginPath(); ctx.moveTo(pr.x + s - 2, GROUND_Y - 20); ctx.lineTo(pr.x + s, GROUND_Y - 34); ctx.lineTo(pr.x + s + 2, GROUND_Y - 20); ctx.fill();
+        }
+      } else if (pr.type === 'highbeam') {
+        ctx.fillStyle = '#473022'; ctx.strokeStyle = '#1f140d'; ctx.lineWidth = 1.6;
+        ctx.fillRect(pr.x - 32, -30, 64, GROUND_Y - 8); ctx.strokeRect(pr.x - 32, -30, 64, GROUND_Y - 8);
+        ctx.fillStyle = '#c92a2a'; ctx.fillRect(pr.x - 32, GROUND_Y - 42, 64, 5);
+      } else if (pr.type === 'crate') {
+        ctx.fillStyle = '#b5633d'; ctx.strokeStyle = '#2e160b'; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.ellipse(pr.x, GROUND_Y - 18, 15, 19, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+        ctx.fillRect(pr.x - 7, GROUND_Y - 40, 14, 8);
+        ctx.strokeStyle = '#f5c84c'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(pr.x - 13, GROUND_Y - 18); ctx.lineTo(pr.x + 13, GROUND_Y - 18); ctx.stroke();
+      } else if (pr.type === 'shrine') {
+        ctx.fillStyle = '#d9c5a3'; ctx.strokeStyle = '#473a29'; ctx.lineWidth = 1.5;
+        ctx.fillRect(pr.x - 14, GROUND_Y - 52, 28, 52); ctx.strokeRect(pr.x - 14, GROUND_Y - 52, 28, 52);
+        ctx.fillRect(pr.x - 18, GROUND_Y - 56, 36, 6);
+        if (!pr.used) {
+          ctx.fillStyle = '#4be37b';
+          ctx.beginPath(); ctx.arc(pr.x, GROUND_Y - 64, 7 + Math.sin(globalTime * 6) * 2, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+    });
+
+    ctx.fillStyle = 'rgba(40, 22, 10, 0.35)';
+    const pShadowScale = Math.max(0.4, 1 - (GROUND_Y - run.player.y) / 200);
+    const pxDraw = run.player.x + run.player.lungeX + run.player.hurtRecoil;
+    ctx.beginPath(); ctx.ellipse(pxDraw, GROUND_Y + 4, 24 * pShadowScale, 6.5 * pShadowScale, 0, 0, Math.PI * 2); ctx.fill();
+
+    run.enemies.forEach(e => {
+      const ex = e.x + e.knockbackX;
+      ctx.beginPath(); ctx.ellipse(ex, GROUND_Y + 4, 22, 6, 0, 0, Math.PI * 2); ctx.fill();
+      drawEnemy(e);
+    });
+
+    if (run.boss) {
+      ctx.beginPath(); ctx.ellipse(run.boss.x - 20, GROUND_Y + 6, 110, 12, 0, 0, Math.PI * 2); ctx.fill();
+      drawBoss(run.boss);
+    }
+
+    const p = run.player;
+    const isSliding = (slideHeld || p.slideTimer > 0) && p.y >= GROUND_Y - 4;
+    drawGladiatorModel(ctx, pxDraw, p.y, {
+      armor: run.armor, weapon: run.weapon, shield: run.shield,
+      running: !run.inDuel && p.y >= GROUND_Y - 2,
+      inDuel: run.inDuel, animTime: p.animTime, vy: p.vy, inAir: p.y < GROUND_Y - 2,
+      sliding: isSliding, hurtTimer: p.hurtTimer,
+      invuln: p.invulnTimer > 0 && Math.floor(p.invulnTimer * 18) % 2 === 0,
+      defending: shieldHeld, parryWindow: p.parryWindow,
+      attackTimer: p.attackTimer, attackDuration: p.attackDuration, attackKind: p.attackKind
+    });
+
+    drawSlashes();
+
+    run.particles.forEach(pt => {
+      ctx.save();
+      if (pt.glow) ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = pt.color; ctx.globalAlpha = Math.max(0, pt.life * 2);
+      ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.font = 'bold 15px Georgia'; ctx.textAlign = 'center';
+    run.floatingTexts.forEach(ft => {
+      ctx.fillStyle = '#000'; ctx.globalAlpha = Math.min(1, ft.life * 1.4);
+      ctx.fillText(ft.text, ft.x + 1, ft.y + 1);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y); ctx.globalAlpha = 1;
+    });
+  }
+
+  ctx.fillStyle = 'rgba(42, 26, 16, 0.85)';
+  fgColumns.forEach(c => { ctx.fillRect(c.x, canvas.height - 44, 36, 50); });
+
+  ctx.restore();
+
+  if (run && run.hurtFlashScreen > 0) {
+    const alpha = Math.min(0.45, run.hurtFlashScreen * 1.6);
+    const vGrad = ctx.createRadialGradient(440, 225, 220, 440, 225, 500);
+    vGrad.addColorStop(0, 'rgba(200, 20, 20, 0)');
+    vGrad.addColorStop(1, `rgba(210, 20, 20, ${alpha})`);
+    ctx.fillStyle = vGrad;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+  }
+
+  if (run) drawHUD();
+}
+
+function drawShopPreview() {
+  const g = pCtx.createLinearGradient(0, 0, 0, 165);
+  g.addColorStop(0, '#387dc4'); g.addColorStop(0.65, '#9ed1f5'); g.addColorStop(1, '#f2e4c9');
+  pCtx.fillStyle = g;
+  pCtx.fillRect(0, 0, 205, 165);
+
+  pCtx.fillStyle = '#e6be7a';
+  pCtx.fillRect(0, 138, 205, 27);
+
+  pCtx.save();
+  pCtx.translate(88, 138);
+  pCtx.scale(1.18, 1.18);
+  drawGladiatorModel(pCtx, 0, 0, {
+    armor: getArmor(), weapon: getWeapon(), shield: getShield(),
+    running: false, inDuel: true, animTime: globalTime, vy: 0, inAir: false,
+    sliding: false, hurtTimer: 0, invuln: false,
+    defending: shopTab === 'shields', parryWindow: shopTab === 'shields' ? 1 : 0,
+    attackTimer: 0, attackDuration: 0.2, attackKind: 'combo1'
+  });
+  pCtx.restore();
+}
+
+function drawSlashes() {
+  run.slashes.forEach(s => {
+    const prog = 1 - (s.life / s.maxLife);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = Math.max(0, s.life / s.maxLife);
+    const col = s.kind === 'fury' ? '#ffd966' : s.kind === 'heavy' ? '#ff8c42' : s.color;
+
+    if (s.kind === 'combo1') {
+      ctx.strokeStyle = col; ctx.lineWidth = 8 * (1 - prog * 0.5);
+      ctx.beginPath(); ctx.arc(s.x - 10, s.y + 4, s.reach * 0.62, -1.4 + prog * 0.4, 0.7); ctx.stroke();
+    } else if (s.kind === 'combo2') {
+      ctx.strokeStyle = col; ctx.lineWidth = 8 * (1 - prog * 0.4);
+      ctx.beginPath(); ctx.arc(s.x - 6, s.y + 8, s.reach * 0.65, -0.8, 1.2 - prog * 0.3); ctx.stroke();
+    } else if (s.kind === 'combo3') {
+      const len = s.reach * 0.95;
+      const g = ctx.createLinearGradient(s.x - 20, s.y, s.x + len, s.y);
+      g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.6, col); g.addColorStop(1, '#ffd966');
+      ctx.strokeStyle = g; ctx.lineWidth = 11 * (1 - prog * 0.5);
+      ctx.beginPath(); ctx.moveTo(s.x - 10, s.y); ctx.lineTo(s.x + len, s.y); ctx.stroke();
+    } else if (s.kind === 'air') {
+      ctx.strokeStyle = col; ctx.lineWidth = 7;
+      ctx.beginPath(); ctx.arc(s.x - 15, s.y, s.reach * 0.58, 0, Math.PI * 2); ctx.stroke();
+    } else if (s.kind === 'heavy') {
+      ctx.strokeStyle = col; ctx.lineWidth = 12 * (1 - prog * 0.4);
+      ctx.beginPath(); ctx.arc(s.x - 12, s.y, s.reach * 0.72, -1.7, 0.9); ctx.stroke();
+    } else if (s.kind === 'fury') {
+      ctx.strokeStyle = col; ctx.lineWidth = 10;
+      ctx.beginPath(); ctx.arc(s.x - 10, s.y, s.reach * 0.7, -1.4, 1.1); ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+
+function drawEnemy(e) {
+  ctx.save();
+  const pull = e.state === 'windup' ? 14 : e.state === 'strike' ? -24 : 0;
+  ctx.translate(e.x + e.knockbackX + pull, e.y);
+
+  const bodyGrad = ctx.createLinearGradient(-15, -e.h, 15, 0);
+  if (e.hurtFlash > 0) { bodyGrad.addColorStop(0, '#ff6666'); bodyGrad.addColorStop(1, '#7a1616'); }
+  else { bodyGrad.addColorStop(0, '#6e4e37'); bodyGrad.addColorStop(1, '#261910'); }
+
+  if (e.type === 'barbarian') {
+    ctx.strokeStyle = '#8c6244'; ctx.lineWidth = 7.5;
+    ctx.beginPath(); ctx.moveTo(-4, -22); ctx.lineTo(-10, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(4, -22); ctx.lineTo(10, 0); ctx.stroke();
+    ctx.fillStyle = bodyGrad; ctx.strokeStyle = '#1f140d'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(-13, -54, 26, 32, 5); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-4, -62, 10.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = e.state === 'windup' ? '#ff2424' : '#fff';
+    ctx.beginPath(); ctx.arc(-9, -63, 2.8, 0, Math.PI * 2); ctx.fill();
+
+    ctx.strokeStyle = e.state === 'windup' ? '#d92121' : '#5e3c20';
+    ctx.lineWidth = 6.5;
+    const clubAng = e.state === 'windup' ? 0.85 : e.state === 'strike' ? -1.1 : -0.2;
+    ctx.save(); ctx.translate(-12, -38); ctx.rotate(clubAng);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-28, -26); ctx.stroke();
+    ctx.restore();
+  } else if (e.type === 'hoplite') {
+    ctx.strokeStyle = '#b58431'; ctx.lineWidth = 8.5;
+    ctx.beginPath(); ctx.moveTo(-5, -26); ctx.lineTo(-10, 0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(5, -26); ctx.lineTo(10, 0); ctx.stroke();
+    ctx.fillStyle = e.hurtFlash > 0 ? '#e64949' : '#c9963b'; ctx.strokeStyle = '#1f140d'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.roundRect(-14, -60, 27, 36, 5); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-2, -68, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#9e1c1c';
+    ctx.beginPath(); ctx.moveTo(-4, -78); ctx.quadraticCurveTo(6, -92, 18, -74); ctx.lineTo(2, -72); ctx.fill();
+    ctx.fillStyle = e.state === 'windup' ? '#ff2424' : '#fff';
+    ctx.fillRect(-10, -70, 5, 2.6);
+
+    ctx.strokeStyle = e.state === 'windup' ? '#d92121' : '#dce8f0';
+    ctx.lineWidth = 5;
+    const swAng = e.state === 'windup' ? 0.95 : e.state === 'strike' ? -1.2 : -0.3;
+    ctx.save(); ctx.translate(-10, -45); ctx.rotate(swAng);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(-44, -20); ctx.stroke();
+    ctx.restore();
+  } else {
+    const flap = Math.sin(e.wingPhase) * 16;
+    ctx.fillStyle = 'rgba(75, 36, 52, 0.85)';
+    ctx.beginPath(); ctx.ellipse(10, -24 + flap * 0.4, 24, 10, -0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = bodyGrad; ctx.strokeStyle = '#1f140d'; ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.ellipse(0, -15, 16, 11, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-15, -18, 8.5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = e.state === 'windup' ? '#ff2424' : '#ffe082';
+    ctx.beginPath(); ctx.arc(-19, -19, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#d93838'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.moveTo(-6, -4); ctx.lineTo(-14, 6); ctx.stroke();
+  }
+
+  if (e.state !== 'approach') {
+    ctx.fillStyle = 'rgba(0,0,0,0.75)'; ctx.fillRect(-28, -e.h - 24, 56, 8);
+    ctx.fillStyle = '#d93838'; ctx.fillRect(-27, -e.h - 23, Math.max(0, (e.hp / e.maxHp) * 54), 6);
+
+    ctx.textAlign = 'center'; ctx.font = 'bold 13px Georgia';
+    const label = e.state === 'windup' ? '🛡️ VAI BATER! DEFENDA!'
+      : e.state === 'staggered' ? '⚡ ATORDOADO! ATAQUE!'
+      : (e.state === 'idle' || e.state === 'recover') ? '⚔️ ATAQUE!' : '';
+    if (label) {
+      ctx.fillStyle = '#000'; ctx.fillText(label, -9, -e.h - 33);
+      ctx.fillStyle = e.state === 'windup' ? '#ff4d4d' : e.state === 'staggered' ? '#ffd966' : '#85ff9e';
+      ctx.fillText(label, -10, -e.h - 34);
+    }
+  }
+  ctx.restore();
+}
+
+function drawBoss(b) {
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  const bossGrad = ctx.createLinearGradient(-90, -200, 80, 0);
+  if (b.hurtFlash > 0) { bossGrad.addColorStop(0, '#e64949'); bossGrad.addColorStop(1, '#5e1414'); }
+  else { bossGrad.addColorStop(0, '#6e4936'); bossGrad.addColorStop(1, '#26150e'); }
+  ctx.fillStyle = bossGrad; ctx.strokeStyle = '#1f140d'; ctx.lineWidth = 2.5;
+
+  if (b.type === 'minotaur') {
+    ctx.beginPath(); ctx.roundRect(-62, -165, 118, 130, 18); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-45, -45, 26, 45); ctx.fillRect(15, -45, 26, 45);
+    ctx.beginPath(); ctx.arc(-25, -175, 30, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ebd6b0'; ctx.lineWidth = 10;
+    ctx.beginPath(); ctx.moveTo(-40, -190); ctx.quadraticCurveTo(-75, -230, -55, -245); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-10, -190); ctx.quadraticCurveTo(25, -230, 10, -245); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(-38, -178, 4.5, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = '#f5c84c'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(-48, -162, 6, 0, Math.PI * 2); ctx.stroke();
+
+    const axeY = (b.state === 'strike' && b.attackKind === 'low') ? -20 : -95;
+    const axeX = (b.state === 'strike') ? -195 : -105;
+    ctx.strokeStyle = (b.state === 'windup') ? '#a81c1c' : '#4a301e';
+    ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-40, -100); ctx.lineTo(axeX, axeY); ctx.stroke();
+    ctx.fillStyle = (b.state === 'windup') ? '#e03131' : '#e0aa43';
+    ctx.beginPath(); ctx.arc(axeX, axeY, 34, 0, Math.PI); ctx.fill();
+  } else {
+    ctx.beginPath(); ctx.roundRect(-65, -185, 128, 145, 22); ctx.fill(); ctx.stroke();
+    ctx.fillRect(-48, -50, 28, 50); ctx.fillRect(16, -50, 28, 50);
+    ctx.beginPath(); ctx.arc(-18, -198, 32, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = b.state === 'windup' ? '#ff3b3b' : '#fff';
+    ctx.beginPath(); ctx.arc(-34, -200, 10, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(-37, -200, 4, 0, Math.PI * 2); ctx.fill();
+
+    const clubY = (b.state === 'strike' && b.attackKind === 'low') ? -22 : -100;
+    const clubX = (b.state === 'strike') ? -200 : -110;
+    ctx.strokeStyle = (b.state === 'windup') ? '#c92a2a' : '#786e67';
+    ctx.lineWidth = 24; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-36, -110); ctx.lineTo(clubX, clubY); ctx.stroke();
+  }
+
+  ctx.textAlign = 'center'; ctx.font = 'bold 16px Georgia';
+  const msg = b.state === 'windup'
+    ? (b.attackKind === 'low' ? '⚠️ RASTEIRO — DESLIZE P/ CIMA (PULE)!' : b.attackKind === 'high' ? '⚠️ ALTO — DESLIZE P/ BAIXO!' : '🛡️ VAI ATACAR! DEFENDA!')
+    : b.state === 'staggered' ? '⚡ CHEFE ATORDOADO! ATAQUE!'
+    : (b.state === 'idle' || b.state === 'recover') ? '⚔️ GUARDA ABERTA! ATAQUE!' : '';
+  if (msg) {
+    ctx.fillStyle = '#000'; ctx.fillText(msg, -144, -164);
+    ctx.fillStyle = b.state === 'windup' ? '#ff4d4d' : b.state === 'staggered' ? '#ffd966' : '#85ff9e';
+    ctx.fillText(msg, -145, -165);
+  }
+  ctx.restore();
+}
+
+function drawHUD() {
+  const p = run.player;
+  ctx.fillStyle = 'rgba(0,0,0,0.68)'; ctx.fillRect(14, 14, 190, 17);
+  ctx.fillStyle = '#d93838'; ctx.fillRect(16, 16, Math.max(0, (p.hp / p.maxHp) * 186), 13);
+  ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.strokeRect(14, 14, 190, 17);
+
+  ctx.fillStyle = 'rgba(0,0,0,0.68)'; ctx.fillRect(14, 35, 146, 9);
+  ctx.fillStyle = p.fury >= 100 ? '#ffd966' : '#e0962b'; ctx.fillRect(15, 36, (p.fury / 100) * 144, 7);
+
+  ctx.font = 'bold 15px Georgia'; ctx.textAlign = 'left';
+  ctx.fillStyle = '#000'; ctx.fillText(`${Math.floor(run.dist)} m`, 219, 28);
+  ctx.fillStyle = '#fff'; ctx.fillText(`${Math.floor(run.dist)} m`, 218, 27);
+
+  ctx.fillStyle = '#000'; ctx.fillText(`🪙 +${run.goldEarned}`, 287, 28);
+  ctx.fillStyle = '#ffe066'; ctx.fillText(`🪙 +${run.goldEarned}`, 286, 27);
+
+  if (run.inDuel && !run.boss) {
+    ctx.font = 'bold 14px Georgia'; ctx.textAlign = 'center';
+    ctx.fillStyle = '#000'; ctx.fillText('⚔️ MODO DUELO', 441, 28);
+    ctx.fillStyle = '#ffe066'; ctx.fillText('⚔️ MODO DUELO', 440, 27);
+  }
+
+  if (run.boss) {
+    const b = run.boss;
+    ctx.textAlign = 'right'; ctx.font = 'bold 13px Georgia';
+    ctx.fillStyle = '#000'; ctx.fillText(b.name, 695, 16);
+    ctx.fillStyle = '#fff'; ctx.fillText(b.name, 694, 15);
+    ctx.fillStyle = 'rgba(0,0,0,0.72)'; ctx.fillRect(450, 20, 244, 16);
+    ctx.fillStyle = '#d93838'; ctx.fillRect(452, 22, Math.max(0, (b.hp / b.maxHp) * 240), 12);
+    ctx.strokeStyle = '#000'; ctx.strokeRect(450, 20, 244, 16);
+  } else {
+    ctx.textAlign = 'left'; ctx.font = 'bold 13px Georgia';
+    ctx.fillStyle = '#000'; ctx.fillText(`Chefe: ${Math.floor(run.nextBossDist)} m`, 15, 62);
+    ctx.fillStyle = '#fff'; ctx.fillText(`Chefe: ${Math.floor(run.nextBossDist)} m`, 14, 61);
+  }
+}
+
+// ================= LOOP =================
+let lastTime = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  update(dt);
+  draw();
+  requestAnimationFrame(loop);
+}
+
+updateMenuStats();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
